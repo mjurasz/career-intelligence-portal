@@ -9,8 +9,8 @@ import type { HttpClient } from "./http";
 import { isAllowedByRobots } from "./robots";
 import { SourceError } from "./types";
 
-/** Minimum gap between two requests to the same portal. */
-export const SCRAPE_MIN_INTERVAL_MS = 5000;
+/** Minimum gap between two requests to the same portal (override only for tests). */
+export const scrapeMinIntervalMs = () => Number(process.env.CIP_SCRAPE_MIN_INTERVAL_MS ?? 5000);
 
 const CHALLENGE_PATTERNS = /captcha|cf-challenge|cf-chl|challenge-platform|are you a robot|just a moment\.\.\.|nie wspieramy twojej przeglądarki|access denied|attention required/i;
 
@@ -23,7 +23,13 @@ export function looksLikeChallenge(html: string): boolean {
  * Fetch one HTML page for a scraper: checks robots.txt first, then fetches, then rejects
  * challenge pages. Errors are non-retryable so the scheduler backs off instead of hammering.
  */
-export async function fetchHtmlPolitely(http: HttpClient, url: string, userAgent: string): Promise<string> {
+const lastScrapeAt = new Map<string, number>();
+
+export async function fetchHtmlPolitely(http: HttpClient, url: string, userAgent: string, minIntervalMs = scrapeMinIntervalMs()): Promise<string> {
+  const host = new URL(url).host;
+  const wait = (lastScrapeAt.get(host) ?? 0) + minIntervalMs - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastScrapeAt.set(host, Date.now());
   if (!(await isAllowedByRobots(http, url, userAgent))) {
     throw new SourceError(`robots.txt of ${new URL(url).host} disallows this page; scraping stopped.`, false);
   }

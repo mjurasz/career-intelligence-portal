@@ -106,13 +106,18 @@ export async function runSync(userId: string, sourceId: string, trigger: "manual
     const config = adapter.configSchema.parse(src.config);
     const secrets = decryptJson(src.secretsEncrypted);
     const http = createHttpClient({ userAgent: env().HTTP_USER_AGENT, minIntervalMs: 1200 });
-    const queries = src.type === "adzuna" ? await searchQueriesFor(userId) : [];
+    const queries = adapter.usesSearchQueries ? await searchQueriesFor(userId) : [];
+    const knownExternalIds = adapter.experimental
+      ? new Set((await db().select({ id: schema.jobPostings.externalId }).from(schema.jobPostings).where(and(eq(schema.jobPostings.userId, userId), eq(schema.jobPostings.sourceType, src.type)))).map((r) => r.id))
+      : undefined;
     const result = await adapter.fetch({
       config,
       secrets,
       queries,
       since: src.lastRunAt,
       http,
+      knownExternalIds,
+      userAgent: env().HTTP_USER_AGENT,
       log: (level, message, context) => void recordEvent(level, `source:${src.type}`, "source.log", message, context ?? {}, userId),
     });
     warnings.push(...result.warnings.map((m) => ({ message: m, retryable: false })));

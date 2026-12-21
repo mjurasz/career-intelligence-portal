@@ -8,7 +8,7 @@ import { AutoRefresh, Dialog, ErrorText, useApi } from "@/components/ui/client";
 
 interface Source { id: string; type: string; name: string; enabled: boolean; config: Record<string, unknown>; hasSecrets: boolean; intervalMinutes: number; nextRunAt: string | null; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; consecutiveFailures: number }
 interface Run { id: string; sourceId: string; trigger: string; status: string; startedAt: string; finishedAt: string | null; fetched: number; created: number; updated: number; duplicates: number; expired: number; errors: { message: string }[] }
-interface Adapter { type: string; displayName: string; description: string; compliance: string; requiresSecrets: boolean; defaultIntervalMinutes: number }
+interface Adapter { type: string; displayName: string; description: string; compliance: string; requiresSecrets: boolean; defaultIntervalMinutes: number; experimental?: boolean }
 interface Portal { portal: string; officialApi: boolean; method: string; note: string }
 
 const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, string> }> = {
@@ -17,6 +17,8 @@ const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, strin
   greenhouse: { config: { boards: [{ token: "companytoken", companyName: "Company" }], locationFilter: ["Poland", "Remote"] } },
   lever: { config: { sites: [{ site: "companysite", companyName: "Company", region: "eu" }] } },
   rss: { config: { feeds: [{ url: "https://example.com/jobs.rss", companyName: "Company" }] } },
+  pracuj: { config: { site: "it.pracuj.pl", location: "warszawa", radiusKm: "30", queries: ["product manager"], useDiscoveryQueries: false, searchUrls: [], maxQueries: 3, maxPagesPerQuery: 1, fetchDetails: true, maxDetailsPerRun: 15 } },
+  nofluffjobs: { config: { queries: ["product manager"], useDiscoveryQueries: false, searchUrls: [], maxQueries: 3, fetchDetails: true, maxDetailsPerRun: 15 } },
   imap_alerts: { config: { host: "imap.gmail.com", port: 993, secure: true, mailbox: "INBOX", sinceDays: 7 }, secrets: { user: "", password: "" } },
 };
 
@@ -25,18 +27,24 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
   const { call, busy, error } = useApi();
   const [editing, setEditing] = useState<{ id?: string; type: string; name: string; config: string; secrets: string; interval: number } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [riskAccepted, setRiskAccepted] = useState(false);
   const running = data.runs.some((r) => r.status === "running");
   const adapterOf = (type: string) => data.adapters.find((a) => a.type === type);
 
   function openNew(type: string) {
     const a = adapterOf(type)!;
     const ex = EXAMPLES[type] ?? { config: {} };
+    setRiskAccepted(false);
     setEditing({ type, name: a.displayName, config: JSON.stringify(ex.config, null, 2), secrets: ex.secrets ? JSON.stringify(ex.secrets, null, 2) : "", interval: a.defaultIntervalMinutes });
   }
 
   async function save() {
     if (!editing) return;
     setFormError(null);
+    if (!editing.id && adapterOf(editing.type)?.experimental && !riskAccepted) {
+      setFormError(pl ? "Zaznacz, że rozumiesz ryzyko źródła eksperymentalnego." : "Confirm that you understand the risk of an experimental source.");
+      return;
+    }
     let config: unknown, secrets: Record<string, string> | null | undefined;
     try {
       config = JSON.parse(editing.config);
@@ -55,11 +63,14 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
       <AutoRefresh active={running} seconds={4} />
       <PageHeader
         title={t.nav.sources}
-        description={pl ? "Wyłącznie oficjalne API, publiczne tablice ofert firm, RSS i Twoje e-maile z alertami. Bez scrapowania i obchodzenia zabezpieczeń." : "Official APIs, public company job boards, RSS and your own alert e-mails only. No scraping, no bypassing protections."}
+        description={pl ? "Oficjalne API, publiczne tablice ofert firm, RSS i Twoje e-maile z alertami. Opcjonalnie eksperymentalne scrapery Pracuj.pl i No Fluff Jobs do testów, nigdy z obchodzeniem zabezpieczeń." : "Official APIs, public company job boards, RSS and your own alert e-mails. Optional experimental Pracuj.pl and No Fluff Jobs scrapers for testing, never bypassing protections."}
         actions={
           <Select aria-label="Add source" value="" onChange={(e) => e.target.value && openNew(e.target.value)} className="w-56">
             <option value="">+ {pl ? "Dodaj źródło" : "Add source"}</option>
-            {data.adapters.map((a) => <option key={a.type} value={a.type}>{a.displayName}</option>)}
+            {data.adapters.filter((a) => !a.experimental).map((a) => <option key={a.type} value={a.type}>{a.displayName}</option>)}
+            <optgroup label={pl ? "Eksperymentalne (scraping)" : "Experimental (scraping)"}>
+              {data.adapters.filter((a) => a.experimental).map((a) => <option key={a.type} value={a.type}>{a.displayName}</option>)}
+            </optgroup>
           </Select>
         }
       />
@@ -73,7 +84,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
             return (
               <Card key={s.id}>
                 <CardHeader
-                  title={<span className="flex items-center gap-2">{s.name} {!s.enabled && <Badge tone="amber">{pl ? "wstrzymane" : "paused"}</Badge>}</span>}
+                  title={<span className="flex items-center gap-2">{s.name} {a?.experimental && <Badge tone="violet">{pl ? "eksperymentalne" : "experimental"}</Badge>} {!s.enabled && <Badge tone="amber">{pl ? "wstrzymane" : "paused"}</Badge>}</span>}
                   description={`${a?.displayName ?? s.type} · ${pl ? "co" : "every"} ${s.intervalMinutes} min`}
                   actions={
                     <div className="flex gap-1">
@@ -119,7 +130,13 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
       <Dialog open={!!editing} onOpenChange={(v) => !v && setEditing(null)} title={editing ? adapterOf(editing.type)?.displayName ?? editing.type : ""} description={editing ? adapterOf(editing.type)?.description : undefined} wide>
         {editing && (
           <div className="space-y-3">
-            <Alert tone="info">{adapterOf(editing.type)?.compliance}</Alert>
+            <Alert tone={adapterOf(editing.type)?.experimental ? "warn" : "info"}>{adapterOf(editing.type)?.compliance}</Alert>
+            {!editing.id && adapterOf(editing.type)?.experimental && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={riskAccepted} onChange={(e) => setRiskAccepted(e.target.checked)} />
+                <span>{pl ? "Rozumiem, że to nieoficjalne źródło do testów: regulamin portalu może zabraniać automatycznego pobierania, a portal może zablokować mój adres IP. Używam go na własną odpowiedzialność i w małej skali." : "I understand this is an unofficial source for testing: the portal's terms may prohibit automated collection and it may block my IP address. I use it at my own risk and at low volume."}</span>
+              </label>
+            )}
             <div className="grid grid-cols-[1fr_160px] gap-3">
               <Field label={pl ? "Nazwa" : "Name"}><Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
               <Field label={pl ? "Interwał (min)" : "Interval (min)"}><Input type="number" min={30} max={10080} value={editing.interval} onChange={(e) => setEditing({ ...editing, interval: Number(e.target.value) })} /></Field>

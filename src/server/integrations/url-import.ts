@@ -12,6 +12,8 @@ import { htmlToText } from "@/server/domain/text";
 import type { HttpClient } from "./http";
 import { baseJob, inferContractTypes, inferWorkModel, safeDate } from "./normalize";
 import { isAllowedByRobots, isPolicyBlocked } from "./robots";
+import { parsePracujOffer } from "./adapters/pracuj";
+import { parseNfjOffer } from "./adapters/nofluffjobs";
 import { SourceError } from "./types";
 import { createHash } from "node:crypto";
 
@@ -129,6 +131,13 @@ export async function importJobFromUrl(http: HttpClient, url: string, userAgent:
   const r = await http.getText(url, { Accept: "text/html,application/xhtml+xml" });
   if (/captcha|cf-challenge|are you a robot|nie wspieramy twojej przeglądarki/i.test(r.text.slice(0, 20000)) && !/JobPosting/.test(r.text)) {
     throw new SourceError("The site returned a browser check page. CIP never bypasses such checks – paste the offer text instead.", false);
+  }
+  // Portal-specific parsers give the full description where JSON-LD is incomplete (Pracuj.pl ships description: null).
+  const host = parsed.hostname.toLowerCase();
+  const special = /(^|\.)pracuj\.pl$/.test(host) ? parsePracujOffer(r.text, url) : /(^|\.)nofluffjobs\.com$/.test(host) ? parseNfjOffer(r.text, url) : null;
+  if (special?.descriptionText) {
+    const generic = extractJobFromHtml(r.text, url);
+    return { ...special, externalId: generic.externalId, sourceType: "url" };
   }
   return extractJobFromHtml(r.text, url);
 }
