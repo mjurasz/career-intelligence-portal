@@ -220,6 +220,7 @@ export interface NormalizedJob {
 export interface RequirementAssessment {
   id: string; // stable within an analysis, e.g. "r1"
   text: string; // requirement as stated by the employer (quoted/condensed)
+  skillName: string; // short competence label used for skill identity and question dedup
   importance: "must" | "nice";
   dimension: RequirementDimension;
   category: GapCategory;

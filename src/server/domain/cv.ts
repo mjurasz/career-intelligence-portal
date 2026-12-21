@@ -139,7 +139,7 @@ export function extractTechTerms(text: string): string[] {
   return [
     ...new Set(
       tokens.filter((t) => {
-        if (/^[A-Z]{2,}[0-9]*$/.test(t)) return true; // AWS, SAP, ERP, ISO27001
+        if (/^[A-Z]{2,}[0-9]*s?$/.test(t)) return true; // AWS, SAP, APIs, ISO27001
         if (/[a-z][A-Z]/.test(t)) return true; // TypeScript, SuccessFactors
         if (/[#+]/.test(t)) return true; // C#, C++
         if (/[a-z]\.[a-z]/i.test(t) && !/\.$/.test(t)) return true; // Node.js, ASP.NET

@@ -114,6 +114,7 @@ export const JobMatchSchema = z.object({
   requirements: z.array(
     z.object({
       text: z.string(),
+      skillName: z.string().describe("Short competence name, 1-5 words, e.g. 'Enterprise integration architecture'"),
       importance: z.enum(["must", "nice"]),
       dimension: z.enum(REQUIREMENT_DIMENSIONS),
       category: z.enum(GAP_CATEGORIES),
