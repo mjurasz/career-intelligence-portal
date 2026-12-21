@@ -1,0 +1,48 @@
+/** Integration layer port: every job source implements `JobSourceAdapter`. */
+import type { z } from "zod";
+import type { NormalizedJob } from "@/server/domain/types";
+import type { HttpClient } from "./http";
+
+export interface AdapterContext<C, S> {
+  config: C;
+  secrets: S | null;
+  /** Search phrases from the Job Discovery Engine / preferences (for keyword-based sources). */
+  queries: string[];
+  /** Last successful run; adapters may use it for incremental fetching. */
+  since: Date | null;
+  http: HttpClient;
+  log: (level: "info" | "warn", message: string, context?: Record<string, unknown>) => void;
+}
+
+export interface AdapterResult {
+  postings: NormalizedJob[];
+  /**
+   * true when the result is the complete current listing of the source (e.g. a company job board).
+   * Only complete listings are used to mark missing postings as expired.
+   */
+  complete: boolean;
+  warnings: string[];
+}
+
+export interface JobSourceAdapter<C = Record<string, unknown>, S = Record<string, string>> {
+  readonly type: string;
+  readonly displayName: string;
+  readonly description: string;
+  /** How this integration obtains data and why it is permitted. Shown in the UI. */
+  readonly compliance: string;
+  readonly configSchema: z.ZodType<C>;
+  readonly secretsSchema: z.ZodType<S> | null;
+  readonly defaultIntervalMinutes: number;
+  readonly scheduled: boolean;
+  fetch(ctx: AdapterContext<C, S>): Promise<AdapterResult>;
+}
+
+export class SourceError extends Error {
+  constructor(
+    message: string,
+    public readonly retryable: boolean,
+  ) {
+    super(message);
+    this.name = "SourceError";
+  }
+}
