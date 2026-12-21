@@ -1,12 +1,19 @@
 /** ATS-friendly PDF rendering (text-based, single column, embedded Unicode font for Polish characters). */
 import PDFDocument from "pdfkit";
-import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import type { CvDocument } from "@/server/domain/types";
 import { TEMPLATES, type TemplateId } from "./templates";
 
-const require = createRequire(import.meta.url);
+// Resolved at runtime from the working directory (not via the bundler, which cannot load .ttf).
+// The standalone build copies these files via outputFileTracingIncludes in next.config.ts.
+const FONT_DIRS = [process.env.CIP_FONT_DIR, path.join(process.cwd(), "node_modules", "dejavu-fonts-ttf", "ttf")].filter(Boolean) as string[];
 function fontPath(file: string) {
-  return require.resolve(`dejavu-fonts-ttf/ttf/${file}`);
+  for (const dir of FONT_DIRS) {
+    const p = path.join(dir, file);
+    if (existsSync(p)) return p;
+  }
+  throw new Error(`Font ${file} not found – install dependencies or set CIP_FONT_DIR`);
 }
 
 export async function renderPdf(cv: CvDocument, templateId: TemplateId = "classic"): Promise<Buffer> {

@@ -1,0 +1,139 @@
+"use client";
+import { useState } from "react";
+import { CheckCircle2, Pause, Play, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
+import type { Dict } from "@/lib/i18n";
+import { formatDateTime } from "@/lib/format";
+import { Alert, Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, Input, PageHeader, Select, Textarea } from "@/components/ui/primitives";
+import { AutoRefresh, Dialog, ErrorText, useApi } from "@/components/ui/client";
+
+interface Source { id: string; type: string; name: string; enabled: boolean; config: Record<string, unknown>; hasSecrets: boolean; intervalMinutes: number; nextRunAt: string | null; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; consecutiveFailures: number }
+interface Run { id: string; sourceId: string; trigger: string; status: string; startedAt: string; finishedAt: string | null; fetched: number; created: number; updated: number; duplicates: number; expired: number; errors: { message: string }[] }
+interface Adapter { type: string; displayName: string; description: string; compliance: string; requiresSecrets: boolean; defaultIntervalMinutes: number }
+interface Portal { portal: string; officialApi: boolean; method: string; note: string }
+
+const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, string> }> = {
+  adzuna: { config: { country: "pl", queries: ["product manager"], useDiscoveryQueries: true, maxDaysOld: 7 }, secrets: { appId: "", appKey: "" } },
+  greenhouse: { config: { boards: [{ token: "companytoken", companyName: "Company" }], locationFilter: ["Poland", "Remote"] } },
+  lever: { config: { sites: [{ site: "companysite", companyName: "Company", region: "eu" }] } },
+  rss: { config: { feeds: [{ url: "https://example.com/jobs.rss", companyName: "Company" }] } },
+  imap_alerts: { config: { host: "imap.gmail.com", port: 993, secure: true, mailbox: "INBOX", sinceDays: 7 }, secrets: { user: "", password: "" } },
+};
+
+export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; data: { sources: Source[]; runs: Run[]; adapters: Adapter[]; portals: Portal[] } }) {
+  const pl = locale === "pl";
+  const { call, busy, error } = useApi();
+  const [editing, setEditing] = useState<{ id?: string; type: string; name: string; config: string; secrets: string; interval: number } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const running = data.runs.some((r) => r.status === "running");
+  const adapterOf = (type: string) => data.adapters.find((a) => a.type === type);
+
+  function openNew(type: string) {
+    const a = adapterOf(type)!;
+    const ex = EXAMPLES[type] ?? { config: {} };
+    setEditing({ type, name: a.displayName, config: JSON.stringify(ex.config, null, 2), secrets: ex.secrets ? JSON.stringify(ex.secrets, null, 2) : "", interval: a.defaultIntervalMinutes });
+  }
+
+  async function save() {
+    if (!editing) return;
+    setFormError(null);
+    let config: unknown, secrets: Record<string, string> | null | undefined;
+    try {
+      config = JSON.parse(editing.config);
+      secrets = editing.secrets.trim() ? JSON.parse(editing.secrets) : editing.id ? undefined : null;
+    } catch {
+      setFormError(pl ? "Niepoprawny JSON" : "Invalid JSON");
+      return;
+    }
+    const payload = { name: editing.name, config, ...(secrets !== undefined ? { secrets } : {}), intervalMinutes: editing.interval };
+    const ok = editing.id ? await call(`/api/v1/sources/${editing.id}`, { method: "PATCH", json: payload }) : await call("/api/v1/sources", { json: { type: editing.type, ...payload } });
+    if (ok) setEditing(null);
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-4">
+      <AutoRefresh active={running} seconds={4} />
+      <PageHeader
+        title={t.nav.sources}
+        description={pl ? "Wyłącznie oficjalne API, publiczne tablice ofert firm, RSS i Twoje e-maile z alertami. Bez scrapowania i obchodzenia zabezpieczeń." : "Official APIs, public company job boards, RSS and your own alert e-mails only. No scraping, no bypassing protections."}
+        actions={
+          <Select aria-label="Add source" value="" onChange={(e) => e.target.value && openNew(e.target.value)} className="w-56">
+            <option value="">+ {pl ? "Dodaj źródło" : "Add source"}</option>
+            {data.adapters.map((a) => <option key={a.type} value={a.type}>{a.displayName}</option>)}
+          </Select>
+        }
+      />
+      <ErrorText error={error} />
+
+      {data.sources.length === 0 ? <EmptyState title={pl ? "Brak skonfigurowanych źródeł" : "No sources configured"} description={pl ? "Zacznij od Adzuna (darmowy klucz API) lub e-maili z alertami (IMAP)." : "Start with Adzuna (free API key) or alert e-mails (IMAP)."} /> : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {data.sources.map((s) => {
+            const a = adapterOf(s.type);
+            const runs = data.runs.filter((r) => r.sourceId === s.id).slice(0, 5);
+            return (
+              <Card key={s.id}>
+                <CardHeader
+                  title={<span className="flex items-center gap-2">{s.name} {!s.enabled && <Badge tone="amber">{pl ? "wstrzymane" : "paused"}</Badge>}</span>}
+                  description={`${a?.displayName ?? s.type} · ${pl ? "co" : "every"} ${s.intervalMinutes} min`}
+                  actions={
+                    <div className="flex gap-1">
+                      <Button size="icon" variant="ghost" aria-label={t.common.run} title={t.common.run} disabled={busy} onClick={() => call(`/api/v1/sources/${s.id}/run`, { json: {} })}><RefreshCw className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" aria-label="Toggle" title={s.enabled ? "Pause" : "Resume"} disabled={busy} onClick={() => call(`/api/v1/sources/${s.id}`, { method: "PATCH", json: { enabled: !s.enabled } })}>{s.enabled ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Button>
+                      <Button size="icon" variant="ghost" aria-label={t.common.delete} disabled={busy} onClick={() => call(`/api/v1/sources/${s.id}`, { method: "DELETE" })}><Trash2 className="h-4 w-4" /></Button>
+                    </div>
+                  }
+                />
+                <CardBody className="space-y-2 text-sm">
+                  <p className="text-xs text-muted-foreground">{pl ? "Ostatnio" : "Last run"}: {formatDateTime(s.lastRunAt, locale)} · {pl ? "następnie" : "next"}: {s.enabled ? formatDateTime(s.nextRunAt, locale) : "—"}</p>
+                  {s.lastError && <Alert tone="error">{s.lastError}{s.consecutiveFailures > 0 ? ` (${s.consecutiveFailures}×)` : ""}</Alert>}
+                  {runs.length > 0 && (
+                    <table className="w-full text-xs">
+                      <thead className="text-left text-muted-foreground"><tr><th>{pl ? "Start" : "Started"}</th><th>Status</th><th className="text-right">{pl ? "pobrane" : "fetched"}</th><th className="text-right">{pl ? "nowe" : "new"}</th><th className="text-right">dup</th><th className="text-right">{pl ? "wygasłe" : "expired"}</th></tr></thead>
+                      <tbody>{runs.map((r) => (
+                        <tr key={r.id} className="border-t" title={r.errors.map((e) => e.message).join("\n")}>
+                          <td>{formatDateTime(r.startedAt, locale)} <span className="text-muted-foreground">({r.trigger})</span></td>
+                          <td>{r.status === "success" ? <CheckCircle2 className="inline h-3.5 w-3.5 text-emerald-600" /> : r.status === "running" ? <RefreshCw className="inline h-3.5 w-3.5 animate-spin" /> : <XCircle className="inline h-3.5 w-3.5 text-rose-600" />} {r.status}</td>
+                          <td className="text-right tabular-nums">{r.fetched}</td><td className="text-right tabular-nums">{r.created}</td><td className="text-right tabular-nums">{r.duplicates}</td><td className="text-right tabular-nums">{r.expired}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  )}
+                  <Button size="sm" variant="outline" onClick={() => setEditing({ id: s.id, type: s.type, name: s.name, config: JSON.stringify(s.config, null, 2), secrets: "", interval: s.intervalMinutes })}>{t.common.edit}</Button>
+                </CardBody>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Card>
+        <CardHeader title={pl ? "Status portali z wymagań" : "Status of the requested portals"} description={pl ? "Zweryfikowano w dokumentacji (grudzień 2026). Szczegóły: docs/05-job-sources.md." : "Verified against documentation (December 2026). Details: docs/05-job-sources.md."} />
+        <CardBody className="overflow-x-auto p-0">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground"><tr><th className="px-4 py-2">Portal</th><th>{pl ? "Oficjalne API" : "Official API"}</th><th>{pl ? "Metoda w CIP" : "CIP method"}</th><th className="pr-4">{pl ? "Uwagi" : "Notes"}</th></tr></thead>
+            <tbody>{data.portals.map((p) => <tr key={p.portal} className="border-t align-top"><td className="px-4 py-2 font-medium">{p.portal}</td><td>{p.officialApi ? <Badge tone="green">{t.common.yes}</Badge> : <Badge tone="red">{t.common.no}</Badge>}</td><td className="text-xs">{p.method}</td><td className="pr-4 text-xs text-muted-foreground">{p.note}</td></tr>)}</tbody>
+          </table>
+        </CardBody>
+      </Card>
+
+      <Dialog open={!!editing} onOpenChange={(v) => !v && setEditing(null)} title={editing ? adapterOf(editing.type)?.displayName ?? editing.type : ""} description={editing ? adapterOf(editing.type)?.description : undefined} wide>
+        {editing && (
+          <div className="space-y-3">
+            <Alert tone="info">{adapterOf(editing.type)?.compliance}</Alert>
+            <div className="grid grid-cols-[1fr_160px] gap-3">
+              <Field label={pl ? "Nazwa" : "Name"}><Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
+              <Field label={pl ? "Interwał (min)" : "Interval (min)"}><Input type="number" min={30} max={10080} value={editing.interval} onChange={(e) => setEditing({ ...editing, interval: Number(e.target.value) })} /></Field>
+            </div>
+            <Field label={pl ? "Konfiguracja (JSON)" : "Configuration (JSON)"}><Textarea rows={8} className="font-mono text-xs" value={editing.config} onChange={(e) => setEditing({ ...editing, config: e.target.value })} /></Field>
+            {adapterOf(editing.type)?.requiresSecrets && (
+              <Field label={pl ? "Sekrety (JSON) – szyfrowane AES-256-GCM, nigdy nie są zwracane" : "Secrets (JSON) – encrypted with AES-256-GCM, never returned"} hint={editing.id ? (pl ? "Zostaw puste, aby zachować obecne." : "Leave empty to keep the current ones.") : undefined}>
+                <Textarea rows={4} className="font-mono text-xs" value={editing.secrets} onChange={(e) => setEditing({ ...editing, secrets: e.target.value })} autoComplete="off" />
+              </Field>
+            )}
+            <ErrorText error={formError ?? error} />
+            <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setEditing(null)}>{t.common.cancel}</Button><Button disabled={busy} onClick={save}><Plus className="h-4 w-4" /> {t.common.save}</Button></div>
+          </div>
+        )}
+      </Dialog>
+    </div>
+  );
+}
