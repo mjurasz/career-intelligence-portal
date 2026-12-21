@@ -52,6 +52,9 @@ services:
   worker:
     <<: *app
     command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
+    # The image healthcheck probes the web server; the worker has none.
+    healthcheck:
+      disable: true
     depends_on:
       db:
         condition: service_healthy
