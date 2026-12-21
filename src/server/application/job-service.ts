@@ -140,6 +140,16 @@ export async function markMissingPostings(userId: string, sourceId: string, seen
   return expired;
 }
 
+/** Re-queues every offer still waiting for analysis (no profile yet, AI budget, earlier error). */
+export async function analyzePending(userId: string): Promise<number> {
+  const rows = await db()
+    .select({ id: schema.jobs.id })
+    .from(schema.jobs)
+    .where(and(eq(schema.jobs.userId, userId), inArray(schema.jobs.analysisStatus, ["pending", "skipped_budget", "failed"])));
+  await enqueueAnalysis(rows.map((r) => r.id), userId);
+  return rows.length;
+}
+
 export async function enqueueAnalysis(jobIds: string[], userId: string) {
   for (const jobId of jobIds) {
     await enqueue(QUEUES.jobAnalyze, { userId, jobId }, { singletonKey: `analyze:${jobId}` });
@@ -179,7 +189,7 @@ export async function listBoard(userId: string, f: BoardFilters = {}) {
       id: schema.jobs.id, title: schema.jobs.title, companyName: schema.jobs.companyName, companyLogoUrl: schema.jobs.companyLogoUrl, locationText: schema.jobs.locationText,
       workModel: schema.jobs.workModel, salaryMin: schema.jobs.salaryMin, salaryMax: schema.jobs.salaryMax, salaryCurrency: schema.jobs.salaryCurrency, salaryPeriod: schema.jobs.salaryPeriod,
       salaryIsEstimate: schema.jobs.salaryIsEstimate, primarySource: schema.jobs.primarySource, primaryUrl: schema.jobs.primaryUrl, publishedAt: schema.jobs.publishedAt, detectedAt: schema.jobs.detectedAt,
-      status: schema.jobs.status, boardPosition: schema.jobs.boardPosition, analysisStatus: schema.jobs.analysisStatus, cvStatus: schema.jobs.cvStatus, overallScore: schema.jobs.overallScore,
+      status: schema.jobs.status, boardPosition: schema.jobs.boardPosition, analysisStatus: schema.jobs.analysisStatus, analysisError: schema.jobs.analysisError, cvStatus: schema.jobs.cvStatus, overallScore: schema.jobs.overallScore,
       personalizedScore: schema.jobs.personalizedScore, openQuestions: schema.jobs.openQuestions, availability: schema.jobs.availability, isExploration: schema.jobs.isExploration, isDemo: schema.jobs.isDemo, category: schema.jobs.category,
       sourceCount: sql<number>`(select count(*)::int from job_postings jp where jp.job_id = "jobs"."id")`,
     })

@@ -167,6 +167,9 @@ export async function analyzeProfile(userId: string) {
 
     await refreshCareerPaths(userId);
     await recordEvent("info", "profile", "profile.analyzed", "Master Career Profile updated", { experiences: analysis.experiences.length, skills: analysis.skills.length }, userId);
+    // Offers that arrived before the profile existed can be analysed now.
+    const { analyzePending } = await import("./job-service");
+    await analyzePending(userId);
   } catch (err) {
     await setAnalysisState(userId, "failed", errorMessage(err));
     throw err;
