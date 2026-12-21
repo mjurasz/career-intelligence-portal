@@ -5,6 +5,8 @@
  * When fetching is not allowed, the UI asks the user to paste the ad text instead.
  */
 import * as cheerio from "cheerio";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import type { NormalizedJob } from "@/server/domain/types";
 import { htmlToText } from "@/server/domain/text";
 import type { HttpClient } from "./http";
@@ -89,6 +91,30 @@ export function extractJobFromHtml(html: string, url: string): NormalizedJob {
   });
 }
 
+/** SSRF guard: true for loopback, private, link-local, CGNAT and unique-local addresses. */
+export function isPrivateAddress(ip: string): boolean {
+  const v = ip.replace(/^\[|\]$/g, "").toLowerCase();
+  if (v.startsWith("::ffff:")) return isPrivateAddress(v.slice(7));
+  if (isIP(v) === 4) {
+    const [a, b] = v.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  if (isIP(v) === 6) return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80");
+  return false;
+}
+
+async function resolvesToPrivateAddress(hostname: string): Promise<boolean> {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal")) return true;
+  if (isIP(host)) return isPrivateAddress(host);
+  try {
+    const addrs = await lookup(host, { all: true });
+    return addrs.some((a) => isPrivateAddress(a.address));
+  } catch {
+    return false; // unresolvable hosts fail later in the fetch
+  }
+}
+
 export async function importJobFromUrl(http: HttpClient, url: string, userAgent: string): Promise<NormalizedJob> {
   let parsed: URL;
   try {
@@ -97,7 +123,7 @@ export async function importJobFromUrl(http: HttpClient, url: string, userAgent:
     throw new SourceError("Invalid URL", false);
   }
   if (!/^https?:$/.test(parsed.protocol)) throw new SourceError("Only http(s) URLs are supported", false);
-  if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[?::1)/.test(parsed.hostname)) throw new SourceError("Private network addresses are not allowed", false);
+  if (await resolvesToPrivateAddress(parsed.hostname)) throw new SourceError("Private network addresses are not allowed", false);
   if (isPolicyBlocked(url)) throw new SourceError("This site does not permit automated access. Open the offer in your browser and paste its text instead.", false);
   if (!(await isAllowedByRobots(http, url, userAgent))) throw new SourceError("robots.txt of this site disallows automated access to this page. Paste the offer text instead.", false);
   const r = await http.getText(url, { Accept: "text/html,application/xhtml+xml" });

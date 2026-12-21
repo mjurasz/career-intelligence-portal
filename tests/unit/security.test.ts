@@ -37,3 +37,11 @@ describe("prompt injection guard", () => {
     expect(w.match(/<\/untrusted_document/g)).toHaveLength(1);
   });
 });
+
+describe("URL import SSRF guard", () => {
+  it("treats private, loopback, link-local and CGNAT addresses as private", async () => {
+    const { isPrivateAddress } = await import("@/server/integrations/url-import");
+    for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1"]) expect(isPrivateAddress(ip), ip).toBe(true);
+    for (const ip of ["8.8.8.8", "172.32.0.1", "151.101.1.1", "2001:4860:4860::8888"]) expect(isPrivateAddress(ip), ip).toBe(false);
+  });
+});
