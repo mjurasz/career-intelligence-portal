@@ -3,11 +3,11 @@
  * event for the System Logs page. Never pass CV/job text or secrets as context.
  */
 import pino from "pino";
-import { env } from "@/server/config/env";
 import { redactObject, redactText } from "./redact";
 
 export const logger = pino({
-  level: env().LOG_LEVEL,
+  // Read directly (not via env()) so importing the logger never triggers full config validation.
+  level: ["debug", "info", "warn", "error"].includes(process.env.LOG_LEVEL ?? "") ? process.env.LOG_LEVEL : "info",
   redact: { paths: ["*.password", "*.apiKey", "*.token", "*.secret", "*.authorization", "*.app_key"], censor: "[redacted]" },
   base: { app: "cip" },
 });

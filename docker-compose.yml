@@ -1,0 +1,77 @@
+# Local / single-server deployment. Usage:
+#   cp .env.example .env   # fill SESSION_SECRET, APP_ENCRYPTION_KEY, ANTHROPIC_API_KEY
+#   docker compose up -d --build
+#   docker compose run --rm migrate npm run user:create -- --email you@example.com
+name: cip
+
+x-app: &app
+  build: .
+  image: cip:latest
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://cip:${POSTGRES_PASSWORD:-cip}@db:5432/cip
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cip
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cip}
+      POSTGRES_DB: cip
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cip -d cip"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # One-off: applies migrations, then exits. Also used for CLI scripts (user:create, db:seed).
+  migrate:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "src/server/infrastructure/db/migrate.ts"]
+    restart: "no"
+    stdin_open: true
+    tty: true
+
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # Optional HTTPS reverse proxy: `docker compose --profile https up -d` with CIP_DOMAIN set.
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    command: ["caddy", "reverse-proxy", "--from", "${CIP_DOMAIN:-localhost}", "--to", "web:3000"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:

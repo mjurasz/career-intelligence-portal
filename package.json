@@ -57,6 +57,7 @@
     "recharts": "^3.11.3",
     "robots-parser": "^3.1.2",
     "tailwind-merge": "^3.7.3",
+    "tsx": "^4.23.16",
     "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },
@@ -75,7 +76,6 @@
     "drizzle-kit": "^0.31.11",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
-    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }

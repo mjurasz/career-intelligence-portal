@@ -1,0 +1,88 @@
+import { expect, test, type Page } from "@playwright/test";
+import { E2E_USER } from "./global-setup";
+
+async function login(page: Page) {
+  await page.goto("/login");
+  await page.fill("#email", E2E_USER.email);
+  await page.fill("#password", E2E_USER.password);
+  await page.click("button[type=submit]");
+  await page.waitForURL("**/dashboard");
+}
+
+test("unauthenticated users are redirected to login", async ({ page }) => {
+  await page.goto("/board");
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("board shows labelled demo offers in four columns", async ({ page }) => {
+  await login(page);
+  await page.goto("/board");
+  for (const col of ["new", "pending_review", "accepted", "rejected"]) await expect(page.getByTestId(`column-${col}`)).toBeVisible();
+  await expect(page.getByTestId("column-pending_review").getByTestId("job-card")).toHaveCount(2);
+  await expect(page.getByTestId("job-card").first().getByText(/^(DEMO DATA|DANE DEMO)$/)).toBeVisible();
+});
+
+test("rejecting by drag & drop asks for a reason", async ({ page }) => {
+  await login(page);
+  await page.goto("/board");
+  const card = page.getByTestId("column-pending_review").getByTestId("job-card").filter({ hasText: "Delivery Manager" });
+  const target = page.getByTestId("column-rejected");
+  const from = (await card.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 80, { steps: 5 });
+  await page.mouse.move(to.x + to.width / 2, to.y + 120, { steps: 15 });
+  await page.mouse.up();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /Skills mismatch|Niedopasowanie kompetencji/ }).click();
+  const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/v1/jobs/"));
+  await dialog.getByRole("button", { name: /^(Reject|Odrzuć)$/ }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(page.getByTestId("column-rejected").getByTestId("job-card").filter({ hasText: "Delivery Manager" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("column-rejected").getByTestId("job-card").filter({ hasText: "Delivery Manager" })).toBeVisible();
+});
+
+test("CV comparison: accept all changes, then export PDF", async ({ page }) => {
+  await login(page);
+  await page.goto("/board");
+  await page.getByTestId("column-accepted").getByRole("link", { name: /Program Manager/ }).click();
+  await page.getByRole("tab", { name: /CV/ }).click();
+  await page.getByRole("link", { name: /v1/ }).click();
+  await expect(page.getByTestId("cv-change")).toHaveCount(3);
+  await page.getByRole("button", { name: /Accept all|Akceptuj wszystkie/ }).click();
+  await expect(page.getByText("IT Project Manager – multi-team banking programmes").first()).toBeVisible();
+  await expect(page.getByText(/Blocked by the validator|Zablokowane przez walidator/)).toBeVisible();
+  const href = await page.getByRole("link", { name: "PDF" }).getAttribute("href");
+  const res = await page.request.get(href!);
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toContain("application/pdf");
+});
+
+test("answering a gap question updates the skill ledger", async ({ page }) => {
+  await login(page);
+  await page.goto("/questions");
+  const q = page.getByTestId("question-card").filter({ hasText: "SAFe" });
+  await q.getByRole("button", { name: /Yes, I have it|Tak, mam to/ }).click();
+  await expect(page.getByTestId("question-card").filter({ hasText: "SAFe" })).toHaveCount(0);
+  await page.goto("/profile");
+  const row = page.getByTestId("skill-row").filter({ hasText: "SAFe" });
+  await expect(row.getByRole("combobox")).toHaveValue("confirmed");
+});
+
+test("importing an offer from pasted text adds it to the board", async ({ page }) => {
+  await login(page);
+  await page.goto("/board");
+  await page.getByRole("button", { name: /Add offer|Dodaj ofertę/ }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("tab", { name: /Paste text|Wklej treść/ }).click();
+  await dialog.locator("input[name=title]").fill("E2E Test Offer – Scrum Master");
+  await dialog.locator("input[name=company]").fill("E2E Company (DEMO)");
+  await dialog.locator("textarea[name=text]").fill("DEMO DATA for an automated test. We are looking for a Scrum Master with experience in banking, Jira and stakeholder management. Hybrid work in Warsaw.");
+  await dialog.getByRole("button", { name: /^(Add|Dodaj)$/ }).click();
+  await expect(dialog.getByText(/Imported|Zaimportowano/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("column-new").getByText("E2E Test Offer – Scrum Master")).toBeVisible();
+});

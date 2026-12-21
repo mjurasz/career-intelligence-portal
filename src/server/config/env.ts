@@ -33,7 +33,8 @@ export function env(): Env {
     throw new Error(`Invalid environment configuration: ${issues}`);
   }
   const e = parsed.data;
-  if (e.NODE_ENV === "production") {
+  // Secrets are required at runtime, not while `next build` collects route metadata.
+  if (e.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") {
     if (e.SESSION_SECRET.startsWith("dev-only")) throw new Error("SESSION_SECRET must be set in production");
     if (/^0+$/.test(e.APP_ENCRYPTION_KEY)) throw new Error("APP_ENCRYPTION_KEY must be set in production");
   }

@@ -6,7 +6,6 @@ import type { CvDocument } from "@/server/domain/types";
 import { TEMPLATES, type TemplateId } from "./templates";
 
 // Resolved at runtime from the working directory (not via the bundler, which cannot load .ttf).
-// The standalone build copies these files via outputFileTracingIncludes in next.config.ts.
 const FONT_DIRS = [process.env.CIP_FONT_DIR, path.join(process.cwd(), "node_modules", "dejavu-fonts-ttf", "ttf")].filter(Boolean) as string[];
 function fontPath(file: string) {
   for (const dir of FONT_DIRS) {
