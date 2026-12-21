@@ -36,7 +36,7 @@ docker compose up -d --build
 docker compose run --rm migrate node_modules/.bin/tsx scripts/create-user.ts --email you@example.com
 ```
 
-Services: `db` (PostgreSQL 16, volume `pgdata`), `migrate` (one-off), `web` (Next.js on 127.0.0.1:3000), `worker` (scheduler + queues). HTTPS: set `CIP_DOMAIN` and run `docker compose --profile https up -d` (Caddy with automatic certificates).
+Services: `db` (PostgreSQL 16, volume `pgdata`), `migrate` (one-off), `web` (Next.js on 127.0.0.1:3000, or the port in `CIP_PORT`; keep `APP_URL` in sync), `worker` (scheduler + queues). HTTPS: set `CIP_DOMAIN` and run `docker compose --profile https up -d` (Caddy with automatic certificates).
 
 Production refuses to start with the default `SESSION_SECRET` or `APP_ENCRYPTION_KEY`.
 
