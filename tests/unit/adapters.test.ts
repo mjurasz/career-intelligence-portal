@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { adzunaAdapter } from "@/server/integrations/adapters/adzuna";
+import { joobleAdapter, parseJoobleSalary } from "@/server/integrations/adapters/jooble";
 import { greenhouseAdapter } from "@/server/integrations/adapters/greenhouse";
 import { leverAdapter } from "@/server/integrations/adapters/lever";
 import { parseFeed, rssAdapter } from "@/server/integrations/adapters/rss";
 import { parseAlertEmail } from "@/server/integrations/email-alerts";
 import { extractJobFromHtml, importJobFromUrl } from "@/server/integrations/url-import";
 import { createHttpClient } from "@/server/integrations/http";
-import { adzunaPage, alertEmailHtml, atomFeed, greenhouseBoard, jobPostingHtml, leverPostings, rssFeed } from "../fixtures/sources";
+import { joobleResponse, adzunaPage, alertEmailHtml, atomFeed, greenhouseBoard, jobPostingHtml, leverPostings, rssFeed } from "../fixtures/sources";
 
 function fakeFetch(routes: Record<string, { status?: number; body: string | object; type?: string }>, seen: string[] = []): typeof fetch {
   return (async (input: RequestInfo | URL) => {
@@ -106,5 +107,32 @@ describe("URL import", () => {
   });
   it("refuses private network targets (SSRF)", async () => {
     await expect(importJobFromUrl(http({}), "http://127.0.0.1/admin", "test")).rejects.toThrow(/Private/);
+  });
+});
+
+describe("jooble adapter", () => {
+  it("POSTs the documented payload to the country host and normalises results", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      return new Response(JSON.stringify(joobleResponse), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const res = await joobleAdapter.fetch({ ...ctxBase, http: createHttpClient({ userAgent: "test", minIntervalMs: 0, maxRetries: 0, fetchImpl }), queries: ["project manager"], secrets: { apiKey: "test-key-123" }, config: joobleAdapter.configSchema.parse({}) });
+    expect(calls[0].url).toBe("https://pl.jooble.org/api/test-key-123");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ keywords: "project manager", location: "Polska", page: 1 });
+    expect(res.postings).toHaveLength(2);
+    const a = res.postings.find((p) => p.externalId === "9001")!;
+    expect(a).toMatchObject({ sourceType: "jooble", city: "Warszawa", salaryMin: 18000, salaryMax: 24000, salaryCurrency: "PLN", salaryPeriod: "month", workModel: "hybrid", contractTypes: ["b2b"] });
+    expect(res.postings.find((p) => p.externalId === "9002")!.salaryMin).toBeNull();
+  });
+  it("requires an API key and rejects non-Jooble hosts", async () => {
+    await expect(joobleAdapter.fetch({ ...ctxBase, http: http({}), queries: ["x"], secrets: null, config: joobleAdapter.configSchema.parse({}) })).rejects.toThrow(/API key/);
+    expect(() => joobleAdapter.configSchema.parse({ apiHost: "evil.example.com" })).toThrow();
+  });
+  it("parses salary strings", () => {
+    expect(parseJoobleSalary("25 - 40 zł/godz.")).toEqual({ min: 25, max: 40, currency: "PLN", period: "hour" });
+    expect(parseJoobleSalary("120 000 PLN rocznie")).toEqual({ min: 120000, max: null, currency: "PLN", period: "year" });
+    expect(parseJoobleSalary("")).toEqual({ min: null, max: null, currency: null, period: null });
   });
 });

@@ -12,6 +12,7 @@ interface Adapter { type: string; displayName: string; description: string; comp
 interface Portal { portal: string; officialApi: boolean; method: string; note: string }
 
 const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, string> }> = {
+  jooble: { config: { apiHost: "pl.jooble.org", location: "Polska", queries: ["kierownik projektu IT"], useDiscoveryQueries: true, maxQueries: 6, maxPagesPerQuery: 1 }, secrets: { apiKey: "" } },
   adzuna: { config: { country: "pl", queries: ["product manager"], useDiscoveryQueries: true, maxDaysOld: 7 }, secrets: { appId: "", appKey: "" } },
   greenhouse: { config: { boards: [{ token: "companytoken", companyName: "Company" }], locationFilter: ["Poland", "Remote"] } },
   lever: { config: { sites: [{ site: "companysite", companyName: "Company", region: "eu" }] } },
@@ -64,7 +65,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
       />
       <ErrorText error={error} />
 
-      {data.sources.length === 0 ? <EmptyState title={pl ? "Brak skonfigurowanych źródeł" : "No sources configured"} description={pl ? "Zacznij od Adzuna (darmowy klucz API) lub e-maili z alertami (IMAP)." : "Start with Adzuna (free API key) or alert e-mails (IMAP)."} /> : (
+      {data.sources.length === 0 ? <EmptyState title={pl ? "Brak skonfigurowanych źródeł" : "No sources configured"} description={pl ? "Zacznij od e-maili z alertami (IMAP) i Jooble (darmowe API). Adzuna jest płatna." : "Start with alert e-mails (IMAP) and Jooble (free API). Adzuna is a paid service."} /> : (
         <div className="grid gap-3 md:grid-cols-2">
           {data.sources.map((s) => {
             const a = adapterOf(s.type);
