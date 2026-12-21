@@ -80,3 +80,12 @@ export const alertEmailHtml = `<html><body><table>
 <tr><td><a href="https://bulldogjob.pl/companies/jobs/123456-business-analyst-warszawa-example">Zobacz ofertę</a> Business Analyst</td></tr>
 <tr><td><a href="https://example.com/unsubscribe">Unsubscribe</a></td></tr>
 </table></body></html>`;
+
+/** Synthetic Jooble REST API response (fields as documented). */
+export const joobleResponse = {
+  totalCount: 2,
+  jobs: [
+    { id: 9001, title: "Kierownik projektu IT", location: "Warszawa, mazowieckie", snippet: "Prowadzenie projektów IT w modelu hybrydowym. Umowa B2B.", salary: "18 000 - 24 000 zł", source: "example-board.pl", type: "Pełny etat", link: "https://pl.jooble.org/desc/9001", company: "Przykładowa Firma", updated: "2026-12-18T10:00:00.0000000" },
+    { id: 9002, title: "IT Project Manager", location: "Kraków", snippet: "Remote-first team.", salary: "", source: "example-careers", type: "", link: "https://pl.jooble.org/desc/9002", company: "", updated: "2026-12-19T08:00:00.0000000" },
+  ],
+};

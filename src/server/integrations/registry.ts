@@ -1,12 +1,14 @@
 /** Adapter registry – add a new source by implementing JobSourceAdapter and listing it here. */
 import type { JobSourceAdapter } from "./types";
 import { adzunaAdapter } from "./adapters/adzuna";
+import { joobleAdapter } from "./adapters/jooble";
 import { greenhouseAdapter } from "./adapters/greenhouse";
 import { leverAdapter } from "./adapters/lever";
 import { rssAdapter } from "./adapters/rss";
 import { imapAlertsAdapter } from "./adapters/imap-alerts";
 
 export const ADAPTERS: Record<string, JobSourceAdapter<any, any>> = {
+  [joobleAdapter.type]: joobleAdapter,
   [adzunaAdapter.type]: adzunaAdapter,
   [greenhouseAdapter.type]: greenhouseAdapter,
   [leverAdapter.type]: leverAdapter,
@@ -29,6 +31,7 @@ export const PORTAL_STATUS = [
   { portal: "No Fluff Jobs", officialApi: false, method: "E-mail alerts + manual URL/text import", note: "No documented public API or RSS; only unofficial scrapers exist, which CIP does not use." },
   { portal: "Bulldogjob", officialApi: false, method: "E-mail alerts + manual URL/text import", note: "No documented public API; RSS not confirmed. RSS adapter can be used if a feed is offered." },
   { portal: "LinkedIn Jobs", officialApi: false, method: "LinkedIn job-alert e-mails (IMAP / .eml) + manual text paste", note: "Job APIs are partner-only (Talent Solutions). Login wall; automated access prohibited by the User Agreement." },
+  { portal: "Jooble", officialApi: true, method: "Official REST API (free plan: 100 requests/day per key)", note: "Aggregator with a Polish domain; one key per country domain; descriptions are snippets." },
   { portal: "Adzuna", officialApi: true, method: "Official REST API (paid plan; 25 free test calls)", note: "Aggregates Polish job boards and employer sites; country code pl supported. Plans from GBP 8/month (Dec 2026)." },
   { portal: "Company career sites", officialApi: true, method: "Greenhouse / Lever public job-board APIs, RSS", note: "Official endpoints intended for publishing jobs." },
 ] as const;

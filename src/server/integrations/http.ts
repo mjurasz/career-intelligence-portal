@@ -17,6 +17,8 @@ export interface HttpClientOptions {
 export interface HttpClient {
   getJson<T = unknown>(url: string, headers?: Record<string, string>): Promise<T>;
   getText(url: string, headers?: Record<string, string>): Promise<{ text: string; contentType: string; status: number }>;
+  /** JSON POST for APIs whose search endpoint is POST-only (e.g. Jooble). */
+  postJson<T = unknown>(url: string, body: unknown, headers?: Record<string, string>): Promise<T>;
 }
 
 const lastRequestAt = new Map<string, number>();
@@ -30,7 +32,7 @@ export function createHttpClient(opts: HttpClientOptions): HttpClient {
   const maxBytes = opts.maxBytes ?? 5 * 1024 * 1024;
   const doFetch = opts.fetchImpl ?? fetch;
 
-  async function request(url: string, headers: Record<string, string> = {}) {
+  async function request(url: string, headers: Record<string, string> = {}, init: { method?: string; body?: string } = {}) {
     const u = new URL(url);
     if (u.protocol !== "https:" && u.protocol !== "http:") throw new SourceError("Only http(s) URLs are allowed", false);
     for (let attempt = 0; ; attempt++) {
@@ -42,7 +44,7 @@ export function createHttpClient(opts: HttpClientOptions): HttpClient {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeout);
       try {
-        const res = await doFetch(url, { headers: { "User-Agent": opts.userAgent, Accept: "application/json, text/html;q=0.9, */*;q=0.5", ...headers }, signal: ctrl.signal, redirect: "follow" });
+        const res = await doFetch(url, { method: init.method ?? "GET", body: init.body, headers: { "User-Agent": opts.userAgent, Accept: "application/json, text/html;q=0.9, */*;q=0.5", ...headers }, signal: ctrl.signal, redirect: "follow" });
         if (res.status === 429 || res.status >= 500) {
           if (attempt >= maxRetries) throw new SourceError(`HTTP ${res.status} from ${u.host}`, true);
           const retryAfter = Number(res.headers.get("retry-after"));
@@ -67,15 +69,21 @@ export function createHttpClient(opts: HttpClientOptions): HttpClient {
     }
   }
 
+  const parse = <T,>(url: string, r: { text: string; contentType: string }): T => {
+    try {
+      return JSON.parse(r.text) as T;
+    } catch {
+      throw new SourceError(`Expected JSON from ${new URL(url).host} but got ${r.contentType || "unknown content"}`, true);
+    }
+  };
+
   return {
     async getJson<T>(url: string, headers?: Record<string, string>) {
-      const r = await request(url, headers);
-      try {
-        return JSON.parse(r.text) as T;
-      } catch {
-        throw new SourceError(`Expected JSON from ${new URL(url).host} but got ${r.contentType || "unknown content"}`, true);
-      }
+      return parse<T>(url, await request(url, headers));
     },
-    getText: request,
+    async postJson<T>(url: string, body: unknown, headers?: Record<string, string>) {
+      return parse<T>(url, await request(url, { "Content-Type": "application/json", ...headers }, { method: "POST", body: JSON.stringify(body) }));
+    },
+    getText: (url: string, headers?: Record<string, string>) => request(url, headers),
   };
 }

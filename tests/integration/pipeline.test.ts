@@ -66,7 +66,7 @@ describe("MVP flow", () => {
 
   it("4: ingests offers from a source adapter, idempotently and with deduplication", async () => {
     const src = await createSource(userId, { type: "greenhouse", name: "Example GH", config: { boards: [{ token: "example", companyName: "Example" }] } });
-    const res = await greenhouseAdapter.fetch({ config: { boards: [{ token: "example", companyName: "Example" }], locationFilter: [] }, secrets: null, queries: [], since: null, log: () => undefined, http: { getJson: async () => greenhouseBoard as never, getText: async () => ({ text: "", contentType: "", status: 200 }) } });
+    const res = await greenhouseAdapter.fetch({ config: { boards: [{ token: "example", companyName: "Example" }], locationFilter: [] }, secrets: null, queries: [], since: null, log: () => undefined, http: { getJson: async () => greenhouseBoard as never, getText: async () => ({ text: "", contentType: "", status: 200 }), postJson: async () => { throw new Error("unused"); } } });
     const first = await ingestPostings(userId, src.id, res.postings);
     expect(first.created).toBe(1);
     const again = await ingestPostings(userId, src.id, res.postings);
