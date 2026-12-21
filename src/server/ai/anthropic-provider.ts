@@ -36,10 +36,25 @@ export class AnthropicProvider implements AiProvider {
 
   constructor(apiKey: string | undefined, opts: { fetch?: typeof fetch } = {}) {
     if (!apiKey) throw new AiError("ANTHROPIC_API_KEY is not configured", "not_configured", false);
-    this.client = new Anthropic({ apiKey, maxRetries: opts.fetch ? 0 : 2, timeout: 5 * 60 * 1000, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
+    this.client = new Anthropic({ apiKey, maxRetries: opts.fetch ? 0 : 2, timeout: 20 * 60 * 1000, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
   }
 
+  /** Upper bound for the automatic retry after a truncated reply. */
+  static readonly MAX_RETRY_TOKENS = 64000;
+
   async generateStructured<T>(req: StructuredRequest<T>): Promise<StructuredResponse<T>> {
+    try {
+      return await this.attempt(req);
+    } catch (err) {
+      // Thinking shares the max_tokens budget with the answer; one retry with a larger cap.
+      if (err instanceof AiError && err.code === "truncated" && req.maxTokens < AnthropicProvider.MAX_RETRY_TOKENS) {
+        return await this.attempt({ ...req, maxTokens: Math.min(req.maxTokens * 2, AnthropicProvider.MAX_RETRY_TOKENS) });
+      }
+      throw err;
+    }
+  }
+
+  private async attempt<T>(req: StructuredRequest<T>): Promise<StructuredResponse<T>> {
     const started = Date.now();
     const system: Anthropic.Beta.Messages.BetaTextBlockParam[] = [{ type: "text", text: req.system }];
     if (req.cachedContext) {
@@ -60,7 +75,7 @@ export class AnthropicProvider implements AiProvider {
       if (grammarTooLarge.has(req.schema)) return await this.generateUnconstrained(req, system, base, started);
       let response;
       try {
-        response = await this.client.beta.messages.parse({ ...base, system, output_config: { effort: req.effort, format: betaZodOutputFormat(req.schema) } });
+        response = await this.client.beta.messages.stream({ ...base, system, output_config: { effort: req.effort, format: betaZodOutputFormat(req.schema) } }).finalMessage();
       } catch (err) {
         if (!isGrammarTooLarge(err)) throw err;
         grammarTooLarge.add(req.schema);
@@ -113,7 +128,7 @@ export class AnthropicProvider implements AiProvider {
       type: "text",
       text: `Output format: reply with a single JSON object and nothing else (no prose, no code fences). It must validate against this JSON Schema; use null where a nullable value is unknown and [] for empty lists.\n${jsonSchema}`,
     };
-    const response = await this.client.beta.messages.create({ ...base, system: [system[0], instructions, ...system.slice(1)], output_config: { effort: req.effort } });
+    const response = await this.client.beta.messages.stream({ ...base, system: [system[0], instructions, ...system.slice(1)], output_config: { effort: req.effort } }).finalMessage();
     if (response.stop_reason === "refusal") throw new AiError(`Model declined the request (${response.stop_details?.category ?? "unspecified"})`, "refused", false);
     if (response.stop_reason === "max_tokens") throw new AiError("Model output was truncated (max_tokens reached)", "truncated", true);
     const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");

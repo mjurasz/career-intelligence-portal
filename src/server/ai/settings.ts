@@ -19,18 +19,20 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   maxConcurrency: 2,
   minPrefilterRelevance: 35,
   redactContactData: true,
+  // maxTokens caps thinking + JSON output together (only generated tokens are billed). Thinking is
+  // always on for these models, so the caps leave generous room above the JSON itself.
   modules: {
     // Deep, infrequent tasks → most capable model
-    career_profile_analyzer: { model: "claude-opus-5-5", effort: "high", maxTokens: 16000 },
-    cv_tailoring: { model: "claude-opus-5-5", effort: "high", maxTokens: 16000 },
-    career_recommendation: { model: "claude-opus-5-5", effort: "medium", maxTokens: 8000 },
+    career_profile_analyzer: { model: "claude-opus-5-5", effort: "high", maxTokens: 48000 },
+    cv_tailoring: { model: "claude-opus-5-5", effort: "high", maxTokens: 32000 },
+    career_recommendation: { model: "claude-opus-5-5", effort: "medium", maxTokens: 16000 },
     // Per-offer analysis → balanced model
-    job_matching: { model: "claude-sonnet-5-5", effort: "medium", maxTokens: 12000 },
+    job_matching: { model: "claude-sonnet-5-5", effort: "medium", maxTokens: 24000 },
     // High-volume, simple tasks → fastest/cheapest model
-    job_classification: { model: "claude-haiku-5-5", effort: "low", maxTokens: 2000 },
-    skill_gap: { model: "claude-haiku-5-5", effort: "low", maxTokens: 3000 },
-    job_discovery: { model: "claude-haiku-5-5", effort: "low", maxTokens: 3000 },
-    user_preference: { model: "claude-haiku-5-5", effort: "low", maxTokens: 3000 },
+    job_classification: { model: "claude-haiku-5-5", effort: "low", maxTokens: 6000 },
+    skill_gap: { model: "claude-haiku-5-5", effort: "low", maxTokens: 8000 },
+    job_discovery: { model: "claude-haiku-5-5", effort: "low", maxTokens: 8000 },
+    user_preference: { model: "claude-haiku-5-5", effort: "low", maxTokens: 8000 },
   },
 };
 

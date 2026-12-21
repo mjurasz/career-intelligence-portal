@@ -4,7 +4,7 @@
 
 - Provider: **Anthropic Claude via the Claude API**, key in `ANTHROPIC_API_KEY` (Claude Console). A claude.ai subscription does **not** include API access; API usage is billed per token. Without a key, CIP runs with AI features disabled (imports, board, manual profile and CV editing keep working; analyses show "skipped").
 - Port: `AiProvider.generateStructured<T>(request)` (`src/server/ai/types.ts`). `AnthropicProvider` is the only production implementation; tests inject a clearly named test double through `setAiProvider`.
-- Calls use the official SDK (`@anthropic-ai/sdk`) with structured outputs (`messages.parse` + Zod schema), so every response is schema-validated JSON. Refusals (`stop_reason: "refusal"`) and truncation (`max_tokens`) are surfaced as typed errors. For Opus 5.5 / Sonnet 5.5 the server-side refusal fallback (`fallbacks: "default"`) is enabled.
+- Calls use the official SDK (`@anthropic-ai/sdk`), streamed (`messages.stream(...).finalMessage()`), with structured outputs (`output_config.format` + Zod schema), so every response is schema-validated JSON. If the API refuses to compile a large schema ("compiled grammar is too large"), the call is repeated without `format`, with the JSON Schema in the instructions, and the reply is validated with the same Zod schema. Refusals (`stop_reason: "refusal"`) are surfaced as typed errors; a truncated reply (`max_tokens`, which covers thinking and output together) is retried once with double the cap (at most 64 000). For Opus 5.5 / Sonnet 5.5 the server-side refusal fallback (`fallbacks: "default"`) is enabled.
 
 ## 6.2 Modules and model tiering
 
