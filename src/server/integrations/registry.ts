@@ -6,6 +6,8 @@ import { greenhouseAdapter } from "./adapters/greenhouse";
 import { leverAdapter } from "./adapters/lever";
 import { rssAdapter } from "./adapters/rss";
 import { imapAlertsAdapter } from "./adapters/imap-alerts";
+import { pracujAdapter } from "./adapters/pracuj";
+import { nofluffjobsAdapter } from "./adapters/nofluffjobs";
 
 export const ADAPTERS: Record<string, JobSourceAdapter<any, any>> = {
   [joobleAdapter.type]: joobleAdapter,
@@ -14,6 +16,9 @@ export const ADAPTERS: Record<string, JobSourceAdapter<any, any>> = {
   [leverAdapter.type]: leverAdapter,
   [rssAdapter.type]: rssAdapter,
   [imapAlertsAdapter.type]: imapAlertsAdapter,
+  // Experimental, opt-in HTML scrapers (personal testing; see docs/05-job-sources.md)
+  [pracujAdapter.type]: pracujAdapter,
+  [nofluffjobsAdapter.type]: nofluffjobsAdapter,
 };
 
 export function getAdapter(type: string): JobSourceAdapter<any, any> {
@@ -27,8 +32,8 @@ export function getAdapter(type: string): JobSourceAdapter<any, any> {
  * Shown on the Job Sources page so the user knows what is and is not possible.
  */
 export const PORTAL_STATUS = [
-  { portal: "Pracuj.pl", officialApi: false, method: "E-mail alerts (IMAP or .eml upload) + manual URL/text import", note: "No public job-search API. Site blocks non-browser clients; scraping is not used." },
-  { portal: "No Fluff Jobs", officialApi: false, method: "E-mail alerts + manual URL/text import", note: "No documented public API or RSS; only unofficial scrapers exist, which CIP does not use." },
+  { portal: "Pracuj.pl", officialApi: false, method: "E-mail alerts + URL/text import; experimental opt-in scraper", note: "No public job-search API. The experimental scraper reads page data for personal testing; terms likely prohibit it. Stops on CAPTCHA/blocks." },
+  { portal: "No Fluff Jobs", officialApi: false, method: "E-mail alerts + URL/text import; experimental opt-in scraper", note: "No documented public API or RSS. The experimental scraper reads listing pages for personal testing; terms likely prohibit it. Stops on CAPTCHA/blocks." },
   { portal: "Bulldogjob", officialApi: false, method: "E-mail alerts + manual URL/text import", note: "No documented public API; RSS not confirmed. RSS adapter can be used if a feed is offered." },
   { portal: "LinkedIn Jobs", officialApi: false, method: "LinkedIn job-alert e-mails (IMAP / .eml) + manual text paste", note: "Job APIs are partner-only (Talent Solutions). Login wall; automated access prohibited by the User Agreement." },
   { portal: "Jooble", officialApi: true, method: "Official REST API (free plan: 100 requests/day per key)", note: "Aggregator with a Polish domain; one key per country domain; descriptions are snippets." },

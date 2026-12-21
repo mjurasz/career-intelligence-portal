@@ -49,6 +49,7 @@ export const adzunaAdapter: JobSourceAdapter<z.infer<typeof Config>, z.infer<typ
   secretsSchema: Secrets,
   defaultIntervalMinutes: 360,
   scheduled: true,
+  usesSearchQueries: true,
   async fetch(ctx) {
     const secrets = ctx.secrets ?? (env().ADZUNA_APP_ID && env().ADZUNA_APP_KEY ? { appId: env().ADZUNA_APP_ID!, appKey: env().ADZUNA_APP_KEY! } : null);
     if (!secrets) throw new SourceError("Adzuna app_id/app_key not configured (register free at developer.adzuna.com)", false);

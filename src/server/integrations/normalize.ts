@@ -56,3 +56,18 @@ export function safeDate(v: unknown): Date | null {
   const d = typeof v === "number" ? new Date(v) : new Date(String(v));
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+const CURRENCIES: [RegExp, string][] = [[/zł|pln/i, "PLN"], [/€|eur/i, "EUR"], [/\$|usd/i, "USD"], [/£|gbp/i, "GBP"]];
+
+/** Parses a formatted salary string, e.g. "10 000 - 15 000 zł", "25 zł/godz.", "17 000 – 25 000 PLN / mies.". */
+export function parseSalaryText(text: string | undefined): { min: number | null; max: number | null; currency: string | null; period: "month" | "year" | "hour" | "day" | null } {
+  const none = { min: null, max: null, currency: null, period: null };
+  if (!text?.trim()) return none;
+  const nums = (text.replace(/(\d)[\s\u00a0.](?=\d{3}\b)/g, "$1").match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(",", "."))).filter((n) => n > 0);
+  if (!nums.length) return none;
+  const currency = CURRENCIES.find(([re]) => re.test(text))?.[1] ?? null;
+  const t = text.toLowerCase();
+  const period = /godz|hour|\/h\b/.test(t) ? "hour" : /dzien|dzień|dziennie|day/.test(t) ? "day" : /rok|rocz|year|annual/.test(t) ? "year" : "month";
+  return { min: Math.min(...nums), max: nums.length > 1 ? Math.max(...nums) : null, currency, period };
+}
+

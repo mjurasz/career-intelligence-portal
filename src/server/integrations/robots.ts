@@ -27,3 +27,8 @@ export async function isAllowedByRobots(http: HttpClient, url: string, userAgent
   }
   return entry.robots ? entry.robots.isAllowed(url, userAgent) !== false : true;
 }
+
+/** Test helper: forget cached robots.txt files. */
+export function clearRobotsCache() {
+  cache.clear();
+}

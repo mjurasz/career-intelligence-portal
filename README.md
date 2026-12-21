@@ -15,7 +15,7 @@ A self-hosted, single-user career assistant. It builds a **Master Career Profile
 
 ### About the portals in the brief
 
-Pracuj.pl, No Fluff Jobs, Bulldogjob and LinkedIn Jobs **do not offer a public job-search API** (verified December 2026, see [docs/05-job-sources.md](docs/05-job-sources.md)). CIP does not scrape them or bypass their protections; it reads the alert e-mails you subscribe to and lets you import single offers by link or text.
+Pracuj.pl, No Fluff Jobs, Bulldogjob and LinkedIn Jobs **do not offer a public job-search API** (verified December 2026, see [docs/05-job-sources.md](docs/05-job-sources.md)). By default CIP reads the alert e-mails you subscribe to and lets you import single offers by link or text. For personal testing you can enable **experimental, opt-in scrapers for Pracuj.pl and No Fluff Jobs** (robots.txt, ≥5 s between requests, stop on CAPTCHA; their terms likely prohibit this, so it is at your own risk). Protections are never bypassed.
 
 ## Quick start
 

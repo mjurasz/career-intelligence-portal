@@ -10,7 +10,7 @@ import { z } from "zod";
 import { htmlToText } from "@/server/domain/text";
 import type { JobSourceAdapter } from "../types";
 import { SourceError } from "../types";
-import { baseJob, inferContractTypes, inferWorkModel, safeDate, splitLocation } from "../normalize";
+import { baseJob, inferContractTypes, inferWorkModel, parseSalaryText, safeDate, splitLocation } from "../normalize";
 
 const Config = z.object({
   apiHost: z.string().regex(/^([a-z]{2}\.)?jooble\.org$/i, "apiHost must be jooble.org or a country domain such as pl.jooble.org").default("pl.jooble.org"),
@@ -37,19 +37,8 @@ interface JoobleJob {
   updated?: string;
 }
 
-const CURRENCIES: [RegExp, string][] = [[/zł|pln/i, "PLN"], [/€|eur/i, "EUR"], [/\$|usd/i, "USD"], [/£|gbp/i, "GBP"]];
-
 /** Parses Jooble's formatted salary string, e.g. "10 000 - 15 000 zł" or "25 zł/godz.". */
-export function parseJoobleSalary(text: string | undefined): { min: number | null; max: number | null; currency: string | null; period: "month" | "year" | "hour" | "day" | null } {
-  const none = { min: null, max: null, currency: null, period: null };
-  if (!text?.trim()) return none;
-  const nums = (text.replace(/(\d)[\s\u00a0.](?=\d{3}\b)/g, "$1").match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(",", "."))).filter((n) => n > 0);
-  if (!nums.length) return none;
-  const currency = CURRENCIES.find(([re]) => re.test(text))?.[1] ?? null;
-  const t = text.toLowerCase();
-  const period = /godz|hour|\/h\b/.test(t) ? "hour" : /dzien|dzień|dziennie|day/.test(t) ? "day" : /rok|rocz|year|annual/.test(t) ? "year" : "month";
-  return { min: Math.min(...nums), max: nums.length > 1 ? Math.max(...nums) : null, currency, period };
-}
+export const parseJoobleSalary = parseSalaryText;
 
 export const joobleAdapter: JobSourceAdapter<z.infer<typeof Config>, z.infer<typeof Secrets>> = {
   type: "jooble",
@@ -60,6 +49,7 @@ export const joobleAdapter: JobSourceAdapter<z.infer<typeof Config>, z.infer<typ
   secretsSchema: Secrets,
   defaultIntervalMinutes: 720,
   scheduled: true,
+  usesSearchQueries: true,
   async fetch(ctx) {
     if (!ctx.secrets?.apiKey) throw new SourceError("Jooble API key not configured (request one on Jooble's API page for your country)", false);
     const cfg = ctx.config;

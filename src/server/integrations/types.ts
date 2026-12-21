@@ -11,6 +11,10 @@ export interface AdapterContext<C, S> {
   /** Last successful run; adapters may use it for incremental fetching. */
   since: Date | null;
   http: HttpClient;
+  /** External ids this user already has from this source type (lets scrapers skip re-fetching detail pages). */
+  knownExternalIds?: ReadonlySet<string>;
+  /** User-Agent the HTTP client sends (used for robots.txt matching). */
+  userAgent?: string;
   log: (level: "info" | "warn", message: string, context?: Record<string, unknown>) => void;
 }
 
@@ -34,6 +38,10 @@ export interface JobSourceAdapter<C = Record<string, unknown>, S = Record<string
   readonly secretsSchema: z.ZodType<S> | null;
   readonly defaultIntervalMinutes: number;
   readonly scheduled: boolean;
+  /** Keyword-based source: receives search phrases from preferences / career paths in `ctx.queries`. */
+  readonly usesSearchQueries?: boolean;
+  /** Opt-in, unofficial source (HTML scraping for personal testing). Shown with a warning in the UI. */
+  readonly experimental?: boolean;
   fetch(ctx: AdapterContext<C, S>): Promise<AdapterResult>;
 }
 

@@ -15,6 +15,6 @@ export default async function SourcesPage() {
     listSources(userId),
     db().select().from(schema.syncRuns).where(eq(schema.syncRuns.userId, userId)).orderBy(desc(schema.syncRuns.startedAt)).limit(60),
   ]);
-  const adapters = Object.values(ADAPTERS).map((a) => ({ type: a.type, displayName: a.displayName, description: a.description, compliance: a.compliance, requiresSecrets: Boolean(a.secretsSchema), defaultIntervalMinutes: a.defaultIntervalMinutes }));
+  const adapters = Object.values(ADAPTERS).map((a) => ({ type: a.type, displayName: a.displayName, description: a.description, compliance: a.compliance, requiresSecrets: Boolean(a.secretsSchema), defaultIntervalMinutes: a.defaultIntervalMinutes, experimental: Boolean(a.experimental) }));
   return <SourcesClient t={t} locale={locale} data={JSON.parse(JSON.stringify({ sources, runs, adapters, portals: PORTAL_STATUS }))} />;
 }
