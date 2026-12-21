@@ -26,7 +26,7 @@ Output tokens include the model's reasoning, which is why outputs dominate the c
 | Profile re-analyses | 2 | ≈ $0.55 |
 | **Total** | | **≈ $14–17 / month** |
 
-Default budgets: $25 / month and $3 / day; when reached, new offers are marked "skipped (budget)" instead of being analysed, and nothing else breaks. Infrastructure: a 2 vCPU / 4 GB VPS with PostgreSQL is enough (≈ €5–15 / month). Adzuna, Greenhouse, Lever and RSS are free.
+Default budgets: $25 / month and $3 / day; when reached, new offers are marked "skipped (budget)" instead of being analysed, and nothing else breaks. Infrastructure: a 2 vCPU / 4 GB VPS with PostgreSQL is enough (≈ €5–15 / month). Greenhouse, Lever, RSS and IMAP alerts are free. Adzuna is optional and paid (25 test calls on a new account, then plans from GBP 8/month, December 2026).
 
 ## 10.3 Levers if cost is too high
 

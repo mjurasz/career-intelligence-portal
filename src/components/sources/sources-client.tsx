@@ -64,7 +64,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
       />
       <ErrorText error={error} />
 
-      {data.sources.length === 0 ? <EmptyState title={pl ? "Brak skonfigurowanych źródeł" : "No sources configured"} description={pl ? "Zacznij od Adzuna (darmowy klucz API) lub e-maili z alertami (IMAP)." : "Start with Adzuna (free API key) or alert e-mails (IMAP)."} /> : (
+      {data.sources.length === 0 ? <EmptyState title={pl ? "Brak skonfigurowanych źródeł" : "No sources configured"} description={pl ? "Zacznij od e-maili z alertami (IMAP) – bez kosztów. Adzuna (oficjalne API) jest płatna." : "Start with alert e-mails (IMAP) – no cost. Adzuna (official API) is a paid service."} /> : (
         <div className="grid gap-3 md:grid-cols-2">
           {data.sources.map((s) => {
             const a = adapterOf(s.type);
