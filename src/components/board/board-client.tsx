@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DndContext, PointerSensor, KeyboardSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { Building2, Calendar, Compass, ExternalLink, FileText, HelpCircle, Layers, MapPin, Plus, Wallet } from "lucide-react";
+import { Building2, Calendar, Compass, ExternalLink, FileText, HelpCircle, Layers, MapPin, Plus, Sparkles, Wallet } from "lucide-react";
 import type { BoardJob } from "@/server/application/job-service";
 import { JOB_STATUSES, REJECTION_REASONS, type JobStatus, type RejectionReason } from "@/server/domain/types";
 import type { Dict } from "@/lib/i18n";
@@ -26,6 +26,8 @@ export function BoardClient({ jobs: initial, t, locale, filters }: { jobs: Job[]
 
   const visible = useMemo(() => jobs.filter((j) => showFiltered || j.analysisStatus !== "filtered_out" || j.status !== "new"), [jobs, showFiltered]);
   const filteredCount = jobs.length - visible.length;
+  const waiting = jobs.filter((j) => j.analysisStatus === "pending" || j.analysisStatus === "skipped_budget" || j.analysisStatus === "failed").length;
+  const pl = locale === "pl";
   const busy = jobs.some((j) => j.analysisStatus === "analyzing" || j.analysisStatus === "pending" || j.cvStatus === "queued" || j.cvStatus === "generating");
 
   async function move(job: Job, status: JobStatus, reasonCode?: RejectionReason, note?: string) {
@@ -52,7 +54,19 @@ export function BoardClient({ jobs: initial, t, locale, filters }: { jobs: Job[]
   return (
     <div className="flex h-[calc(100vh-3rem)] flex-col">
       <AutoRefresh active={busy} seconds={6} />
-      <PageHeader title={t.nav.board} actions={<Button onClick={() => setImportOpen(true)}><Plus className="h-4 w-4" /> {t.board.importOffer}</Button>} />
+      <PageHeader
+        title={t.nav.board}
+        actions={
+          <div className="flex gap-2">
+            {waiting > 0 && (
+              <Button variant="outline" title={pl ? "Wymaga przeanalizowanego profilu; zużywa budżet AI" : "Needs an analysed profile; uses the AI budget"} onClick={() => void call("/api/v1/jobs/analyze-pending", { json: {} }).then(() => router.refresh())}>
+                <Sparkles className="h-4 w-4" /> {pl ? `Analizuj oczekujące (${waiting})` : `Analyse waiting (${waiting})`}
+              </Button>
+            )}
+            <Button onClick={() => setImportOpen(true)}><Plus className="h-4 w-4" /> {t.board.importOffer}</Button>
+          </div>
+        }
+      />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <form onSubmit={(e) => { e.preventDefault(); setFilter("q", String(new FormData(e.currentTarget).get("q") ?? "")); }}>
           <Input name="q" defaultValue={filters.q} placeholder={t.board.filter} className="w-56" />
@@ -130,7 +144,7 @@ function JobCard({ job, t, locale, onReject, onAccept }: { job: Job; t: Dict; lo
           <Link href={`/jobs/${job.id}`} className="line-clamp-2 font-medium leading-snug hover:underline" onPointerDown={(e) => e.stopPropagation()}>{job.title}</Link>
           <div className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground"><Building2 className="h-3 w-3 shrink-0" />{job.companyName ?? "—"}</div>
         </div>
-        {job.analysisStatus === "done" ? <ScoreBadge score={score} size="sm" /> : <Badge tone="outline" className="shrink-0 text-[10px]">{t.analysis[job.analysisStatus]}</Badge>}
+        {job.analysisStatus === "done" ? <ScoreBadge score={score} size="sm" /> : <Badge tone="outline" className="shrink-0 text-[10px]" title={job.analysisError ?? undefined}>{t.analysis[job.analysisStatus]}</Badge>}
       </div>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
         {job.locationText && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{job.locationText}{job.workModel !== "unknown" ? ` · ${job.workModel}` : ""}</span>}
