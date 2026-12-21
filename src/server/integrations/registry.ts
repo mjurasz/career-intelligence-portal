@@ -1,0 +1,34 @@
+/** Adapter registry – add a new source by implementing JobSourceAdapter and listing it here. */
+import type { JobSourceAdapter } from "./types";
+import { adzunaAdapter } from "./adapters/adzuna";
+import { greenhouseAdapter } from "./adapters/greenhouse";
+import { leverAdapter } from "./adapters/lever";
+import { rssAdapter } from "./adapters/rss";
+import { imapAlertsAdapter } from "./adapters/imap-alerts";
+
+export const ADAPTERS: Record<string, JobSourceAdapter<any, any>> = {
+  [adzunaAdapter.type]: adzunaAdapter,
+  [greenhouseAdapter.type]: greenhouseAdapter,
+  [leverAdapter.type]: leverAdapter,
+  [rssAdapter.type]: rssAdapter,
+  [imapAlertsAdapter.type]: imapAlertsAdapter,
+};
+
+export function getAdapter(type: string): JobSourceAdapter<any, any> {
+  const a = ADAPTERS[type];
+  if (!a) throw new Error(`Unknown source type: ${type}`);
+  return a;
+}
+
+/**
+ * Status of the portals named in the requirements, verified 2026-12 (see docs/05-job-sources.md).
+ * Shown on the Job Sources page so the user knows what is and is not possible.
+ */
+export const PORTAL_STATUS = [
+  { portal: "Pracuj.pl", officialApi: false, method: "E-mail alerts (IMAP or .eml upload) + manual URL/text import", note: "No public job-search API. Site blocks non-browser clients; scraping is not used." },
+  { portal: "No Fluff Jobs", officialApi: false, method: "E-mail alerts + manual URL/text import", note: "No documented public API or RSS; only unofficial scrapers exist, which CIP does not use." },
+  { portal: "Bulldogjob", officialApi: false, method: "E-mail alerts + manual URL/text import", note: "No documented public API; RSS not confirmed. RSS adapter can be used if a feed is offered." },
+  { portal: "LinkedIn Jobs", officialApi: false, method: "LinkedIn job-alert e-mails (IMAP / .eml) + manual text paste", note: "Job APIs are partner-only (Talent Solutions). Login wall; automated access prohibited by the User Agreement." },
+  { portal: "Adzuna", officialApi: true, method: "Official REST API (free key)", note: "Aggregates Polish job boards and employer sites; country code pl supported." },
+  { portal: "Company career sites", officialApi: true, method: "Greenhouse / Lever public job-board APIs, RSS", note: "Official endpoints intended for publishing jobs." },
+] as const;
