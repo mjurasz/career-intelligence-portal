@@ -9,3 +9,7 @@ next-env.d.ts
 playwright-report
 test-results
 /storage
+
+# Visual Studio
+.vs/
+*.slnx
