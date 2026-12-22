@@ -32,7 +32,8 @@ describe("LinkedIn adapter (JobSpy)", () => {
     const r = await promise;
     expect(requests[0].searches.map((s) => `${s.query}@${s.location}`)).toEqual(["PMO@Poland", "PMO@Warsaw", "IT Project Manager@Poland", "IT Project Manager@Warsaw"]);
     expect(requests[0].knownIds).toEqual(["1"]);
-    expect(requests[0].hoursOld).toBe(168);
+    expect(requests[0].hoursOld).toBe(336);
+    expect(requests[0].searchIntervalSeconds).toBeGreaterThanOrEqual(15);
     expect(r).toMatchObject({ complete: false, warnings: [] });
     expect(r.postings).toHaveLength(1);
   });
@@ -49,7 +50,7 @@ describe("LinkedIn adapter (JobSpy)", () => {
 
 describe("JobSpy process", () => {
   const script = path.join(__dirname, "../fixtures/fake-jobspy.mjs");
-  const request = (query: string): JobSpyRequest => ({ searches: [{ query, location: "Poland", distance: null }], hoursOld: 24, resultsPerSearch: 1, maxDetails: 1, knownIds: [], minIntervalSeconds: 0 });
+  const request = (query: string): JobSpyRequest => ({ searches: [{ query, location: "Poland", distance: null }], hoursOld: 24, resultsPerSearch: 1, maxDetails: 1, knownIds: [], minIntervalSeconds: 0, searchIntervalSeconds: 0, rateLimitPauseSeconds: 0, maxSeconds: 60 });
   it("exchanges JSON without handing over the app's secrets", async () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
     const r = await runJobSpy(request("ok"), process.execPath, script);
