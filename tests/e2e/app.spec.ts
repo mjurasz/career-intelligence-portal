@@ -166,3 +166,26 @@ test("Pracuj.pl bookmark sends the open results page to the portal", async ({ pa
   await portal.goto("/board");
   await expect(portal.getByTestId("column-new").getByText("Fullstack Python Software Engineer")).toBeVisible();
 });
+
+test("cards can be dragged by their title, several in a row without reloading", async ({ page }) => {
+  await login(page);
+  await page.goto("/board");
+  const grab = async (fromCol: string, toCol: string, byTitle: boolean) => {
+    const card = page.getByTestId(`column-${fromCol}`).getByTestId("job-card").first();
+    const title = (await card.locator("a").first().innerText()).trim();
+    const box = (await (byTitle ? card.locator("a").first() : card).boundingBox())!;
+    const to = (await page.getByTestId(`column-${toCol}`).boundingBox())!;
+    await page.mouse.move(box.x + 10, box.y + (byTitle ? 5 : 60));
+    await page.mouse.down();
+    await page.mouse.move(box.x + 30, box.y + 30, { steps: 5 });
+    await page.mouse.move(to.x + to.width / 2, to.y + 120, { steps: 15 });
+    const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/v1/jobs/"));
+    await page.mouse.up();
+    expect((await saved).status()).toBe(200);
+    await expect(page.getByTestId(`column-${toCol}`).getByText(title)).toBeVisible();
+  };
+  await grab("new", "pending_review", true);
+  await expect(page).toHaveURL(/\/board/); // dropping doesn't open the offer
+  await grab("pending_review", "accepted", true);
+  await grab("accepted", "new", false);
+});
