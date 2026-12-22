@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { Card, CardBody, CardHeader } from "@/components/ui/primitives";
+import { Alert, Button, Card, CardBody, CardHeader } from "@/components/ui/primitives";
 import { pracujBookmarklet } from "@/lib/pracuj-bookmarklet";
 
 export interface PracujLink { label: string; url: string }
@@ -11,6 +11,8 @@ export function PracujBrowserImport({ locale, links }: { locale: string; links: 
   const ref = useRef<HTMLAnchorElement>(null);
   // React refuses javascript: URLs in JSX, so the bookmark address is set on the element.
   useEffect(() => ref.current?.setAttribute("href", pracujBookmarklet(window.location.origin)), []);
+  const [clicked, setClicked] = useState(false);
+  const [copied, setCopied] = useState(false);
   return (
     <Card>
       <CardHeader
@@ -21,12 +23,29 @@ export function PracujBrowserImport({ locale, links }: { locale: string; links: 
         <ol className="list-decimal space-y-2 pl-5">
           <li>
             {pl ? "Jednorazowo przeciągnij ten przycisk na pasek zakładek (Ctrl+Shift+B pokazuje pasek):" : "Once: drag this button to your bookmarks bar (Ctrl+Shift+B shows it):"}{" "}
-            <a ref={ref} data-testid="pracuj-bookmarklet" draggable onClick={(e) => e.preventDefault()} className="inline-flex cursor-grab rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
+            <a ref={ref} data-testid="pracuj-bookmarklet" draggable onClick={(e) => { e.preventDefault(); setClicked(true); }} className="inline-flex cursor-grab rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
               {pl ? "Dodaj do CIP" : "Add to CIP"}
             </a>
+            {clicked && (
+              <Alert tone="warn" className="mt-2 space-y-2">
+                <p>
+                  {pl
+                    ? "Ten przycisk nie działa tutaj, w portalu. Przytrzymaj go myszą i upuść na pasku zakładek, a potem kliknij go tam, będąc na stronie Pracuj.pl."
+                    : "This button does nothing here in the portal. Drag it to the bookmarks bar, then click it there while you are on Pracuj.pl."}
+                </p>
+                <p>
+                  {pl
+                    ? "Nie da się przeciągnąć? Skopiuj adres, dodaj dowolną stronę do zakładek (Ctrl+D), wybierz „Więcej” lub „Edytuj” i wklej go w polu URL."
+                    : "Can't drag it? Copy the address, bookmark any page (Ctrl+D), choose “More” or “Edit” and paste it into the URL field."}
+                </p>
+                <Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(pracujBookmarklet(window.location.origin)).then(() => setCopied(true))}>
+                  {copied ? (pl ? "Skopiowano" : "Copied") : pl ? "Kopiuj adres zakładki" : "Copy bookmark address"}
+                </Button>
+              </Alert>
+            )}
           </li>
           <li>
-            {pl ? "Otwórz wyniki wyszukiwania na Pracuj.pl i kliknij zakładkę. Trafią do portalu wszystkie oferty z tej strony." : "Open Pracuj.pl search results and click the bookmark. All offers on that page go to the portal."}
+            {pl ? "Otwórz wyniki wyszukiwania na Pracuj.pl i kliknij zakładkę na pasku przeglądarki. Trafią do portalu wszystkie oferty z tej strony." : "Open Pracuj.pl search results and click the bookmark. All offers on that page go to the portal."}
             {links.length > 0 && (
               <span className="mt-1 flex flex-wrap gap-2">
                 {links.map((l) => (
