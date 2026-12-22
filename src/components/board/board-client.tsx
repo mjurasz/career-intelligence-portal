@@ -70,6 +70,7 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
   const [dragging, setDragging] = useState<Job | null>(null);
   function onDragEnd(e: DragEndEvent) {
     setDragging(null);
+    lastDragEnd = Date.now();
     const job = jobs.find((j) => j.id === e.active.id);
     const target = e.over?.id as JobStatus | undefined;
     if (!job || !target || job.status === target) return;
@@ -173,6 +174,9 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
   );
 }
 
+/** Time of the last drop: a click right after a drag must not open the offer. */
+let lastDragEnd = 0;
+
 /** The card lands in the column under the cursor (not the one the dragged card overlaps most); keyboard drags fall back to overlap. */
 const dropUnderPointer: CollisionDetection = (args) => {
   const hits = pointerWithin(args);
@@ -219,14 +223,14 @@ function JobCard({ job, t, locale, onReject, onAccept, onApplied, selectable, se
       {...attributes}
       {...listeners}
       data-testid="job-card"
-      className={cn("cursor-grab rounded-md border bg-card p-2.5 text-sm shadow-sm active:cursor-grabbing", selected && "border-primary ring-1 ring-primary", isDragging && "opacity-40", job.availability === "expired" && "opacity-60")}
+      className={cn("cursor-grab select-none rounded-md border bg-card p-2.5 text-sm shadow-sm active:cursor-grabbing", selected && "border-primary ring-1 ring-primary", isDragging && "opacity-40", job.availability === "expired" && "opacity-60")}
     >
       <div className="flex items-start gap-2">
         {selectable && (
           <input type="checkbox" className="mt-1 shrink-0" aria-label={`${locale === "pl" ? "Zaznacz" : "Select"}: ${job.title}`} checked={selected} onChange={onToggle} onPointerDown={(e) => e.stopPropagation()} />
         )}
         <div className="min-w-0 flex-1">
-          <Link href={`/jobs/${job.id}`} className="line-clamp-2 font-medium leading-snug hover:underline" onPointerDown={(e) => e.stopPropagation()}>{job.title}</Link>
+          <Link href={`/jobs/${job.id}`} draggable={false} className="line-clamp-2 font-medium leading-snug hover:underline" onClick={(e) => { if (Date.now() - lastDragEnd < 300) e.preventDefault(); }}>{job.title}</Link>
           <div className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground"><Building2 className="h-3 w-3 shrink-0" />{job.companyName ?? "—"}</div>
         </div>
         {job.analysisStatus === "done" ? <ScoreBadge score={score} size="sm" /> : <Badge tone="outline" className="shrink-0 text-[10px]" title={job.analysisError ?? undefined}>{t.analysis[job.analysisStatus]}</Badge>}
@@ -244,7 +248,7 @@ function JobCard({ job, t, locale, onReject, onAccept, onApplied, selectable, se
         {job.isExploration && <Badge tone="blue" title="Shown to explore beyond learned preferences"><Compass className="h-3 w-3" /> {t.board.explore}</Badge>}
         {job.availability === "expired" && <Badge tone="red">{t.board.expired}</Badge>}
         {job.salaryIsEstimate && <Badge tone="outline" title="Salary estimated by the source, not stated by the employer">~</Badge>}
-        {job.primaryUrl && <a href={job.primaryUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-muted-foreground hover:text-foreground" aria-label="Open original offer" onPointerDown={(e) => e.stopPropagation()}><ExternalLink className="h-3.5 w-3.5" /></a>}
+        {job.primaryUrl && <a href={job.primaryUrl} target="_blank" rel="noopener noreferrer" draggable={false} className="ml-auto text-muted-foreground hover:text-foreground" aria-label="Open original offer" onPointerDown={(e) => e.stopPropagation()}><ExternalLink className="h-3.5 w-3.5" /></a>}
       </div>
       {job.status === "applied" && (
         <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px]">
