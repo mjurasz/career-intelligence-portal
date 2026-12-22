@@ -30,6 +30,8 @@ export interface AdapterResult {
 
 export interface JobSourceAdapter<C = Record<string, unknown>, S = Record<string, string>> {
   readonly type: string;
+  /** `sourceType` of its postings when it differs from `type` (two ways to read the same portal). */
+  readonly postingType?: string;
   readonly displayName: string;
   readonly description: string;
   /** How this integration obtains data and why it is permitted. Shown in the UI. */

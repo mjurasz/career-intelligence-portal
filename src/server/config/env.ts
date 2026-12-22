@@ -20,6 +20,9 @@ const EnvSchema = z.object({
   SCHEDULER_TICK_SECONDS: z.coerce.number().int().min(10).default(60),
   /** Python interpreter with JobSpy installed (LinkedIn source). The Docker image sets it. */
   JOBSPY_PYTHON: z.string().default("python3"),
+  /** linkedin-mcp-server (LinkedIn through the user's account). docker-compose.yml sets the URL. */
+  LINKEDIN_MCP_URL: z.string().optional(),
+  LINKEDIN_MCP_HTTP_TOKEN: z.string().optional(),
   HTTP_USER_AGENT: z.string().default("CareerIntelligencePortal/0.1 (+self-hosted personal job monitor)"),
 });
 

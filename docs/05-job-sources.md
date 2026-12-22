@@ -9,7 +9,7 @@ Rule followed: **no integration is assumed to exist unless documentation confirm
 | **Pracuj.pl** | No | No public job-search API or developer programme. Employer-side integrations exist only for posting offers (partners). The site may serve anti-bot protection to non-browser clients. | **Browser import** (§ 5.2c), Pracuj.pl job-alert e-mails (IMAP adapter or `.eml` upload), single-offer import by URL (only if robots.txt allows; full text read from the page data because the JSON-LD has `description: null`), pasted text. Optional **experimental scraper** (§ 5.2a). |
 | **No Fluff Jobs** | No | No documented public API or RSS. Only unofficial community scrapers exist. | Alert e-mails, URL import, pasted text. Optional **experimental scraper** (§ 5.2a). |
 | **Bulldogjob** | No | No documented public API; a public RSS feed could not be confirmed. | Alert e-mails, URL import, pasted text. If Bulldogjob (or any board) offers an RSS feed you are subscribed to, the generic RSS adapter can read it. |
-| **LinkedIn Jobs** | No (partner-only) | Job APIs are limited to approved Talent Solutions partners; the User Agreement prohibits automated access. `linkedin.com` is on CIP's policy block list for URL import. | LinkedIn job-alert e-mails (IMAP / `.eml`), pasted text. Optional **experimental search** (§ 5.2b). The LinkedIn profile link is stored only; use LinkedIn's "Save to PDF" export as a document. |
+| **LinkedIn Jobs** | No (partner-only) | Job APIs are limited to approved Talent Solutions partners; the User Agreement prohibits automated access. `linkedin.com` is on CIP's policy block list for URL import. | LinkedIn job-alert e-mails (IMAP / `.eml`), pasted text. Optional **experimental search** without an account (§ 5.2b) or with the user's account (§ 5.2c). The LinkedIn profile link is stored only; use LinkedIn's "Save to PDF" export as a document. |
 
 ## 5.2 Implemented, documented sources
 
@@ -64,6 +64,18 @@ A bookmark ("Dodaj do CIP", on the Sources page) that the user clicks on a Pracu
 How it works (`src/lib/pracuj-bookmarklet.ts`): the bookmark re-reads the current address, takes the offer data from `__NEXT_DATA__`, and opens `/import/pracuj` with the data gzipped in the URL fragment. A fragment never leaves the browser; `postMessage` is not possible because Pracuj.pl sends `Cross-Origin-Opener-Policy: same-origin`. The portal page shows what was captured and saves it only after **Import** (`POST /jobs/import`, mode `pracuj_page`). The bookmark contains the portal's address, so drag it again after changing the port.
 
 GitHub projects reviewed in December 2026 (e.g. DEENUU1/job-scraper, Matiyaa/find-a-workinator, qemc/pracuj_scraper) fetch the pages with Selenium, `cloudscraper` or `undetected-chromedriver`. The last two exist to get past Cloudflare's bot check, which CIP does not do, so none was adopted.
+
+## 5.2c LinkedIn through the user's account (opt-in, experimental)
+
+Added at the owner's request after a rate limit (HTTP 429) stopped the account-free search. [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) (about 4,600 stars, Apache-2.0, pinned to 4.33.0) opens LinkedIn in a real browser signed in to the owner's account. Setup: [13 Running and deploying](13-deployment.md) § 13.5.
+
+**Risk.** LinkedIn's User Agreement prohibits automated access; the server's README says accounts using automated tools can be restricted or banned and gives no guarantee of safety. This is a risk to the owner's account, unlike § 5.2b.
+
+**How it works.** `adapters/linkedin-account.ts` calls two of the server's tools over HTTP: `search_jobs` and `get_job_details`. Its writing tools (messages, invitations, applications, dismissing jobs) are not reachable from the client, `linkedin-mcp-client.ts`. The server returns the visible text of a page, not fields, so title, company, place and description are recognised in that text; offers that cannot be read are counted in a warning. If LinkedIn ignores the location filter, the place is added to the phrase. Postings share the source type `linkedin` with § 5.2b, so an offer read by one is not opened again by the other.
+
+**Limits.** Defaults per run: 3 phrases, 1 result page each, 15 new offers (maximum 5 / 3 / 25), with 20–28 s between requests, and at most about 11 minutes. A rate limit or a sign-in request ends the run and keeps what was read; a restricted account also pauses the source. LinkedIn's personal recommendations are not covered: the server has no tool for them.
+
+**Privacy.** The server's optional remote tools and its update check are switched off in `docker-compose.yml`, no port is published, and requests need a token.
 
 ## 5.3 Adapter contract
 

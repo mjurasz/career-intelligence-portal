@@ -10,6 +10,7 @@ x-app: &app
   env_file: .env
   environment:
     DATABASE_URL: postgres://cip:${POSTGRES_PASSWORD:-cip}@db:5432/cip
+    LINKEDIN_MCP_URL: http://linkedin:8080/mcp
   restart: unless-stopped
   depends_on:
     db:
@@ -61,6 +62,23 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Optional: LinkedIn through your own account (docs/13-deployment.md § 13.5). Needs in .env:
+  # COMPOSE_PROFILES=linkedin and LINKEDIN_MCP_HTTP_TOKEN. No port is published: only the app's
+  # containers reach it. The signed-in session stays in the linkedin_session volume.
+  linkedin:
+    image: stickerdaniel/linkedin-mcp-server:4.33.0
+    profiles: ["linkedin"]
+    command: ["--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8080"]
+    environment:
+      LINKEDIN_MCP_HTTP_TOKEN: ${LINKEDIN_MCP_HTTP_TOKEN:-}
+      FASTMCP_HTTP_ALLOWED_HOSTS: '["linkedin"]'
+      # Do not load extra tools from, or report to, the author's server
+      LINKEDIN_MCP_REMOTE_TOOLS: "off"
+      LINKEDIN_MCP_CHECK_FOR_UPDATES: "off"
+    volumes:
+      - linkedin_session:/home/pwuser/.linkedin-mcp
+    restart: unless-stopped
+
   # Optional HTTPS reverse proxy: `docker compose --profile https up -d` with CIP_DOMAIN set.
   caddy:
     image: caddy:2-alpine
@@ -78,3 +96,4 @@ services:
 volumes:
   pgdata:
   caddy_data:
+  linkedin_session:

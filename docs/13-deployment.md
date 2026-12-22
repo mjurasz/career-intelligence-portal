@@ -55,3 +55,22 @@ Production refuses to start with the default `SESSION_SECRET` or `APP_ENCRYPTION
 - Backups: `docker compose exec db pg_dump -U cip cip > backup.sql`.
 - Upgrades: `git pull && docker compose up -d --build` (migrations run automatically before web and worker start).
 - Scaling: web is stateless; run one worker (pg-boss handles locking, so more workers are safe but not needed for one user).
+
+## 13.5 LinkedIn through your own account (optional)
+
+Uses [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in its own container. **LinkedIn prohibits automated access and can restrict or permanently ban the account.** See [05 Job sources](05-job-sources.md) § 5.2c.
+
+1. Add to `.env` (the token is any random text of at least 32 characters; `openssl rand -hex 32`, or in PowerShell `[guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")`):
+
+   ```
+   COMPOSE_PROFILES=linkedin
+   LINKEDIN_MCP_HTTP_TOKEN=<token>
+   ```
+2. Sign in once. The command prints an address starting with `http://127.0.0.1:6080`; open it, sign in on the LinkedIn page it shows and wait until the command ends by itself:
+
+   ```bash
+   docker compose run --rm -p 127.0.0.1:6080:6080 linkedin --login --login-viewer
+   ```
+3. Start everything: `docker compose up -d --build`. Then Sources → Add source → *LinkedIn – your account*, and fetch with **Fetch new offers**.
+
+The session is stored only in the Docker volume `linkedin_session`; CIP receives neither the password nor the session. When LinkedIn asks to sign in again: `docker compose stop linkedin`, repeat step 2, `docker compose up -d`. To remove the session: `docker compose stop linkedin`, then `docker compose run --rm linkedin --logout`.

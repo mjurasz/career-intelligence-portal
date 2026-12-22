@@ -21,6 +21,7 @@ const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, strin
   pracuj: { config: { site: "it.pracuj.pl", location: "warszawa", radiusKm: "30", queries: ["product manager"], useDiscoveryQueries: false, searchUrls: [], maxQueries: 3, maxPagesPerQuery: 1, fetchDetails: true, maxDetailsPerRun: 15 } },
   nofluffjobs: { config: { queries: ["product manager"], useDiscoveryQueries: false, searchUrls: [], maxQueries: 3, fetchDetails: true, maxDetailsPerRun: 15 } },
   linkedin: { config: { queries: [], useDiscoveryQueries: true, locations: ["Poland"], maxDaysOld: 14, maxQueries: 4, resultsPerQuery: 30, maxDetailsPerRun: 30 } },
+  linkedin_account: { config: { queries: [], useDiscoveryQueries: true, location: "Poland", datePosted: "past_week", maxQueries: 3, maxPagesPerQuery: 1, maxDetailsPerRun: 15, pauseSeconds: 20 } },
   imap_alerts: { config: { host: "imap.gmail.com", port: 993, secure: true, mailbox: "INBOX", sinceDays: 7 }, secrets: { user: "", password: "" } },
 };
 
@@ -157,6 +158,9 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
         {editing && (
           <div className="space-y-3">
             <Alert tone={adapterOf(editing.type)?.experimental ? "warn" : "info"}>{adapterOf(editing.type)?.compliance}</Alert>
+            {editing.type === "linkedin_account" && (
+              <Alert tone="error">{pl ? "To źródło działa na Twoim koncie LinkedIn. LinkedIn może ograniczyć albo trwale zablokować konto za automatyczne pobieranie." : "This source uses your LinkedIn account. LinkedIn can restrict or permanently ban the account for automated access."}</Alert>
+            )}
             {!editing.id && adapterOf(editing.type)?.experimental && (
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={riskAccepted} onChange={(e) => setRiskAccepted(e.target.checked)} />
