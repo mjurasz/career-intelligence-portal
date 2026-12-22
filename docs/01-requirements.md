@@ -61,7 +61,7 @@ user's behalf.
 ## 1.4 Explicit non-goals (MVP)
 
 * Automatic job applications (forbidden by requirement).
-* Scraping of portals whose terms prohibit automated access (Pracuj.pl, LinkedIn, etc.).
+* Scraping of portals whose terms prohibit automated access, other than the opt-in experimental sources the owner asked for (Pracuj.pl, No Fluff Jobs, LinkedIn; see docs/05 § 5.2a and § 5.2b).
 * Billing, subscriptions, multi-tenant admin.
 * Pixel-perfect reproduction of arbitrary original CV layouts (see §8 of the architecture doc).
 

@@ -14,6 +14,13 @@ FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000
 RUN groupadd -r cip && useradd -r -g cip -d /app cip
+# JobSpy (Python) for the LinkedIn source, in its own virtual environment
+COPY scripts/jobspy/requirements.txt /tmp/jobspy-requirements.txt
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
+  && python3 -m venv /opt/jobspy \
+  && /opt/jobspy/bin/pip install --no-cache-dir --require-hashes -r /tmp/jobspy-requirements.txt \
+  && rm -rf /var/lib/apt/lists/* /tmp/jobspy-requirements.txt
+ENV JOBSPY_PYTHON=/opt/jobspy/bin/python
 COPY --from=build --chown=cip:cip /app/package.json /app/next.config.ts /app/tsconfig.json ./
 COPY --from=build --chown=cip:cip /app/node_modules ./node_modules
 COPY --from=build --chown=cip:cip /app/.next ./.next
