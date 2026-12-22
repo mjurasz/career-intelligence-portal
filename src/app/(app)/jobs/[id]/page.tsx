@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ExternalLink, TrendingDown, TrendingUp } from "lucide-react";
+import { AlertTriangle, ExternalLink, Send, TrendingDown, TrendingUp } from "lucide-react";
 import { requireUserId } from "@/lib/api";
 import { serverDict } from "@/lib/i18n-server";
 import { formatDate, formatDateTime, formatSalary } from "@/lib/format";
 import type { Dict } from "@/lib/i18n";
 import { getJobDetail } from "@/server/application/job-service";
-import { GAP_CATEGORIES, type GapCategory, type RequirementAssessment } from "@/server/domain/types";
+import { FULL_TEXT_MIN_CHARS, GAP_CATEGORIES, type GapCategory, type RequirementAssessment } from "@/server/domain/types";
 import { Alert, Badge, Bar, Card, CardBody, CardHeader, EmptyState, ScoreBadge } from "@/components/ui/primitives";
 import { AutoRefresh, Tabs } from "@/components/ui/client";
-import { DescriptionEditor, JobActions } from "@/components/jobs/job-actions";
+import { DescriptionEditor, FetchFullTextButton, JobActions } from "@/components/jobs/job-actions";
 import { QuestionCard } from "@/components/jobs/question-card";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const busy = ["pending", "analyzing"].includes(job.analysisStatus) || ["queued", "generating"].includes(job.cvStatus);
   const salary = formatSalary(job, locale);
   const openQuestions = d.questions.filter((q) => q.status === "open");
+  const appliedCv = job.appliedCvVersionId ? d.cvVersions.find((v) => v.id === job.appliedCvVersionId) ?? null : null;
 
   const overview = analysis ? (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -173,12 +174,27 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         </div>
       </div>
       <div className="mb-4"><JobActions jobId={job.id} status={job.status} t={t} locale={locale} /></div>
+      {job.status === "applied" && (
+        <Alert tone="info" className="mb-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="inline-flex items-center gap-1.5 font-medium"><Send className="h-4 w-4" />{pl ? "Zaaplikowano" : "Applied"}{job.appliedAt ? ` ${formatDateTime(job.appliedAt, locale)}` : ""}</span>
+            {appliedCv && <Link className="underline" href={`/cv/${appliedCv.id}`}>{pl ? `Wysłane CV: v${appliedCv.versionNumber}` : `CV sent: v${appliedCv.versionNumber}`}</Link>}
+            <span className="text-muted-foreground">{pl ? "Treść oferty jest zamrożona – nie nadpiszą jej kolejne pobrania ani wygaśnięcie ogłoszenia." : "The ad text is frozen – later syncs or the ad expiring won't overwrite it."}</span>
+          </div>
+          {job.descriptionText.trim().length < FULL_TEXT_MIN_CHARS && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span>{pl ? "Zapisana treść wygląda na skrót ze źródła." : "The stored text looks like a source snippet."}{job.fullTextError ? ` (${job.fullTextError})` : ""}</span>
+              <FetchFullTextButton jobId={job.id} locale={locale} />
+            </div>
+          )}
+        </Alert>
+      )}
       <Tabs
         tabs={[
           { value: "overview", label: pl ? "Przegląd" : "Overview", content: overview },
           ...(matching ? [{ value: "matching", label: pl ? "Dopasowanie" : "Matching", content: matching }] : []),
           ...(gaps ? [{ value: "gaps", label: <>{pl ? "Analiza luk" : "Gap analysis"}{openQuestions.length > 0 && <Badge tone="amber" className="ml-1.5">{openQuestions.length}</Badge>}</>, content: gaps }] : []),
-          { value: "description", label: pl ? "Treść" : "Description", content: <DescriptionEditor jobId={job.id} initial={job.descriptionText ?? ""} locale={locale} /> },
+          { value: "description", label: pl ? "Treść" : "Description", content: <DescriptionEditor jobId={job.id} initial={job.descriptionText ?? ""} locale={locale} applied={job.status === "applied"} /> },
           { value: "sources", label: pl ? "Źródła i historia" : "Sources & history", content: sources },
           { value: "cv", label: `CV (${d.cvVersions.length})`, content: cvs },
         ]}

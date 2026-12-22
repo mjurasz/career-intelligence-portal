@@ -27,7 +27,7 @@ user's behalf.
 | FR-11 | Analysis | AI analysis of every offer: must/nice requirements, technical, business, industry, seniority, responsibility, growth, transferable skills, salary, location, work model, contract, languages | ✅ |
 | FR-12 | Scoring | Transparent 0–100 scores: Technical, Experience, Seniority, Business & Industry, Employment Preferences, Overall + Assessment Confidence | ✅ |
 | FR-13 | Scoring | Missing information is never scored as missing competence; over-qualification / career-regression flags | ✅ |
-| FR-14 | Kanban | Columns NEW → PENDING REVIEW → ACCEPTED / REJECTED, drag & drop, rich cards | ✅ |
+| FR-14 | Kanban | Columns NEW → PENDING REVIEW → ACCEPTED → APPLIED / REJECTED, drag & drop, rich cards. APPLIED freezes the full ad text and records the CV version sent | ✅ |
 | FR-15 | Kanban | Accept triggers CV tailoring; reject captures a reason used for learning | ✅ |
 | FR-16 | Gap analysis | Six categories (Fully, Partially, Transferable, Missing in CV, Confirmation Required, Actual Gap) with evidence | ✅ |
 | FR-17 | Gap analysis | Targeted follow-up questions; confirm / reject / refine; never re-ask answered questions unless materially different | ✅ |

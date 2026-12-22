@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DndContext, PointerSensor, KeyboardSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { Building2, Calendar, Compass, Download, ExternalLink, FileText, HelpCircle, Layers, Loader2, MapPin, Plus, Sparkles, Wallet, X } from "lucide-react";
+import { Building2, Calendar, Compass, Download, ExternalLink, FileText, HelpCircle, Layers, Loader2, MapPin, Plus, Send, Sparkles, Wallet, X } from "lucide-react";
 import type { BoardJob } from "@/server/application/job-service";
-import { JOB_STATUSES, REJECTION_REASONS, type JobStatus, type RejectionReason } from "@/server/domain/types";
+import { FULL_TEXT_MIN_CHARS, JOB_STATUSES, REJECTION_REASONS, type JobStatus, type RejectionReason } from "@/server/domain/types";
 import type { Dict } from "@/lib/i18n";
 import { cn, formatDate, formatSalary } from "@/lib/format";
 import { Badge, Button, Input, Label, PageHeader, ScoreBadge, Select, Textarea } from "@/components/ui/primitives";
@@ -136,7 +136,7 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
         </div>
       )}
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-x-auto md:grid-cols-4">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-x-auto md:grid-cols-5">
           {JOB_STATUSES.map((status) => (
             <Column
               key={status}
@@ -149,7 +149,7 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
               onSelectAll={(on) => setMany(visible.filter((j) => j.status === status).map((j) => j.id), on)}
             >
               {visible.filter((j) => j.status === status).map((j) => (
-                <JobCard key={j.id} job={j} t={t} locale={locale} onReject={() => setRejecting(j)} onAccept={() => move(j, "accepted")} selectable={SELECTABLE.includes(status)} selected={selected.has(j.id)} onToggle={() => toggle(j.id)} />
+                <JobCard key={j.id} job={j} t={t} locale={locale} onReject={() => setRejecting(j)} onAccept={() => move(j, "accepted")} onApplied={() => move(j, "applied")} selectable={SELECTABLE.includes(status)} selected={selected.has(j.id)} onToggle={() => toggle(j.id)} />
               ))}
             </Column>
           ))}
@@ -192,7 +192,7 @@ function Column({ status, t, locale, jobs, children, selectable, selectedCount, 
   );
 }
 
-function JobCard({ job, t, locale, onReject, onAccept, selectable, selected, onToggle }: { job: Job; t: Dict; locale: string; onReject: () => void; onAccept: () => void; selectable: boolean; selected: boolean; onToggle: () => void }) {
+function JobCard({ job, t, locale, onReject, onAccept, onApplied, selectable, selected, onToggle }: { job: Job; t: Dict; locale: string; onReject: () => void; onAccept: () => void; onApplied: () => void; selectable: boolean; selected: boolean; onToggle: () => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: job.id });
   const score = job.personalizedScore ?? job.overallScore;
   const salary = formatSalary(job, locale);
@@ -230,6 +230,19 @@ function JobCard({ job, t, locale, onReject, onAccept, selectable, selected, onT
         {job.salaryIsEstimate && <Badge tone="outline" title="Salary estimated by the source, not stated by the employer">~</Badge>}
         {job.primaryUrl && <a href={job.primaryUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-muted-foreground hover:text-foreground" aria-label="Open original offer" onPointerDown={(e) => e.stopPropagation()}><ExternalLink className="h-3.5 w-3.5" /></a>}
       </div>
+      {job.status === "applied" && (
+        <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px]">
+          {job.appliedAt && <Badge tone="green"><Send className="h-3 w-3" /> {locale === "pl" ? "Aplikowano" : "Applied"} {formatDate(job.appliedAt, locale)}</Badge>}
+          {job.descriptionLength >= FULL_TEXT_MIN_CHARS
+            ? <Badge tone="outline">{locale === "pl" ? "Pełna treść" : "Full text"}</Badge>
+            : <Badge tone="amber" title={job.fullTextError ?? undefined}>{locale === "pl" ? "Tylko skrót – wklej treść" : "Snippet only – paste text"}</Badge>}
+        </div>
+      )}
+      {job.status === "accepted" && (
+        <div className="mt-2" onPointerDown={(e) => e.stopPropagation()}>
+          <Button size="sm" variant="outline" className="w-full" onClick={onApplied}><Send className="h-3.5 w-3.5" /> {locale === "pl" ? "Zaaplikowałem" : "I applied"}</Button>
+        </div>
+      )}
       {job.status === "pending_review" && (
         <div className="mt-2 flex gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
           <Button size="sm" variant="outline" className="flex-1" onClick={onAccept}>{locale === "pl" ? "Akceptuj" : "Accept"}</Button>

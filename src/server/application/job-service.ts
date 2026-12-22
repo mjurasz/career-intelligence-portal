@@ -6,7 +6,7 @@ import { recordEvent } from "@/server/infrastructure/logger";
 import { env } from "@/server/config/env";
 import { contentHash, decideDedup, jobFingerprint, DEDUP_WINDOW_DAYS, EXPIRY_MISSED_SYNCS, type DedupCandidate } from "@/server/domain/dedup";
 import { normalizeCompany } from "@/server/domain/text";
-import type { JobStatus, NormalizedJob, RejectionReason } from "@/server/domain/types";
+import { FULL_TEXT_MIN_CHARS, type JobStatus, type NormalizedJob, type RejectionReason } from "@/server/domain/types";
 import { createHttpClient } from "@/server/integrations/http";
 import { importJobFromUrl } from "@/server/integrations/url-import";
 import { parseAlertEmail } from "@/server/integrations/email-alerts";
@@ -43,7 +43,7 @@ export async function ingestPostings(userId: string, sourceId: string | null, po
         const patch: Partial<typeof schema.jobs.$inferInsert> = { lastSeenAt: now, updatedAt: now };
         if (job.availability === "expired") patch.availability = "reposted";
         // Content changed (and the new one is richer) → re-analyse
-        if (job.contentHash !== hash && p.descriptionText.length >= job.descriptionText.length * 0.8) {
+        if (job.status !== "applied" && job.contentHash !== hash && p.descriptionText.length >= job.descriptionText.length * 0.8) {
           Object.assign(patch, jobColumns(p), { contentHash: hash, analysisStatus: job.status === "new" || job.status === "pending_review" ? "pending" : job.analysisStatus });
           stats.changedJobIds.push(job.id);
         }
@@ -80,7 +80,7 @@ export async function ingestPostings(userId: string, sourceId: string | null, po
         stats.reposted++;
       } else stats.duplicates++;
       // Prefer the richer description (e.g. full ad over an e-mail snippet)
-      if (job && p.descriptionText.length > job.descriptionText.length * 1.5) {
+      if (job && job.status !== "applied" && p.descriptionText.length > job.descriptionText.length * 1.5) {
         Object.assign(patch, { descriptionText: p.descriptionText, contentHash: hash, analysisStatus: job.status === "new" || job.status === "pending_review" ? "pending" : job.analysisStatus });
         if (!job.salaryMin && p.salaryMin) Object.assign(patch, { salaryMin: p.salaryMin, salaryMax: p.salaryMax, salaryCurrency: p.salaryCurrency, salaryPeriod: p.salaryPeriod });
         stats.changedJobIds.push(job.id);
@@ -177,7 +177,7 @@ export async function listBoard(userId: string, f: BoardFilters = {}) {
   if (f.minScore) conds.push(gte(schema.jobs.overallScore, f.minScore));
   if (f.source) conds.push(ilike(schema.jobs.primarySource, `${f.source}%`));
   if (f.workModel) conds.push(eq(schema.jobs.workModel, f.workModel as never));
-  if (!f.includeExpired) conds.push(or(inArray(schema.jobs.status, ["accepted", "rejected"]), sql`${schema.jobs.availability} <> 'expired'`)!);
+  if (!f.includeExpired) conds.push(or(inArray(schema.jobs.status, ["accepted", "applied", "rejected"]), sql`${schema.jobs.availability} <> 'expired'`)!);
   const order =
     f.sort === "detected" ? [desc(schema.jobs.detectedAt)]
     : f.sort === "published" ? [sql`${schema.jobs.publishedAt} desc nulls last`]
@@ -189,7 +189,7 @@ export async function listBoard(userId: string, f: BoardFilters = {}) {
       id: schema.jobs.id, title: schema.jobs.title, companyName: schema.jobs.companyName, companyLogoUrl: schema.jobs.companyLogoUrl, locationText: schema.jobs.locationText,
       workModel: schema.jobs.workModel, salaryMin: schema.jobs.salaryMin, salaryMax: schema.jobs.salaryMax, salaryCurrency: schema.jobs.salaryCurrency, salaryPeriod: schema.jobs.salaryPeriod,
       salaryIsEstimate: schema.jobs.salaryIsEstimate, primarySource: schema.jobs.primarySource, primaryUrl: schema.jobs.primaryUrl, publishedAt: schema.jobs.publishedAt, detectedAt: schema.jobs.detectedAt,
-      status: schema.jobs.status, boardPosition: schema.jobs.boardPosition, analysisStatus: schema.jobs.analysisStatus, analysisError: schema.jobs.analysisError, cvStatus: schema.jobs.cvStatus, overallScore: schema.jobs.overallScore,
+      status: schema.jobs.status, appliedAt: schema.jobs.appliedAt, fullTextError: schema.jobs.fullTextError, descriptionLength: sql<number>`length(${schema.jobs.descriptionText})`, boardPosition: schema.jobs.boardPosition, analysisStatus: schema.jobs.analysisStatus, analysisError: schema.jobs.analysisError, cvStatus: schema.jobs.cvStatus, overallScore: schema.jobs.overallScore,
       personalizedScore: schema.jobs.personalizedScore, openQuestions: schema.jobs.openQuestions, availability: schema.jobs.availability, isExploration: schema.jobs.isExploration, isDemo: schema.jobs.isDemo, category: schema.jobs.category,
       sourceCount: sql<number>`(select count(*)::int from job_postings jp where jp.job_id = "jobs"."id")`,
     })
@@ -228,11 +228,23 @@ export async function moveJob(userId: string, jobId: string, input: { status: Jo
   const patch: Partial<typeof schema.jobs.$inferInsert> = { status: input.status, updatedAt: new Date() };
   if (input.position != null) patch.boardPosition = input.position;
   if (statusChanged) patch.statusChangedAt = new Date();
+  if (statusChanged && input.status === "applied") {
+    patch.appliedAt = new Date();
+    patch.appliedCvVersionId = await latestCvVersionId(jobId);
+  }
+  if (statusChanged && job.status === "applied") Object.assign(patch, { appliedAt: null, appliedCvVersionId: null });
   if (statusChanged && input.status === "accepted" && (job.cvStatus === "none" || job.cvStatus === "failed")) patch.cvStatus = "queued";
   await db().update(schema.jobs).set(patch).where(eq(schema.jobs.id, jobId));
 
-  if (statusChanged && (input.status === "accepted" || input.status === "rejected")) {
+  if (statusChanged && ((input.status === "accepted" && job.status !== "applied") || input.status === "rejected")) {
     await recordFeedback(userId, jobId, input.status, input.reasonCode ?? null, input.note ?? null);
+  }
+  // Applying straight from "new"/"pending review" is a positive signal too (accepting already recorded it).
+  if (statusChanged && input.status === "applied" && job.status !== "accepted") {
+    await recordFeedback(userId, jobId, "accepted", null, input.note ?? null);
+  }
+  if (statusChanged && input.status === "applied" && needsFullText(job.descriptionText)) {
+    await enqueue(QUEUES.jobFullText, { userId, jobId }, { singletonKey: `fulltext:${jobId}` });
   }
   if (statusChanged && input.status === "accepted" && patch.cvStatus === "queued") {
     await enqueue(QUEUES.cvTailor, { userId, jobId }, { singletonKey: `tailor:${jobId}` });
@@ -243,9 +255,62 @@ export async function moveJob(userId: string, jobId: string, input: { status: Jo
   return { ...job, ...patch };
 }
 
+export function needsFullText(descriptionText: string) {
+  return descriptionText.trim().length < FULL_TEXT_MIN_CHARS;
+}
+
+async function latestCvVersionId(jobId: string): Promise<string | null> {
+  const [v] = await db()
+    .select({ id: schema.cvVersions.id })
+    .from(schema.cvVersions)
+    .where(eq(schema.cvVersions.jobId, jobId))
+    .orderBy(sql`case when ${schema.cvVersions.status} = 'final' then 0 else 1 end`, desc(schema.cvVersions.versionNumber))
+    .limit(1);
+  return v?.id ?? null;
+}
+
+/**
+ * Tries to fetch the complete ad text for an offer (used when it is marked as applied, so the full content is kept
+ * even after the ad disappears). Uses the same polite URL import as manual imports: robots.txt is honoured and
+ * browser checks / CAPTCHAs are never bypassed. On failure the reason is stored and the user can paste the text.
+ */
+export async function fetchFullText(userId: string, jobId: string): Promise<{ ok: boolean; error?: string }> {
+  const job = await db().query.jobs.findFirst({ where: and(eq(schema.jobs.userId, userId), eq(schema.jobs.id, jobId)) });
+  if (!job) throw new Error("Job not found");
+  const postings = await db().select({ url: schema.jobPostings.url }).from(schema.jobPostings).where(eq(schema.jobPostings.jobId, jobId));
+  const urls = [...new Set([job.primaryUrl, ...postings.map((p) => p.url)].filter((u): u is string => Boolean(u)))];
+  if (!urls.length) {
+    await db().update(schema.jobs).set({ fullTextError: "no_url" }).where(eq(schema.jobs.id, jobId));
+    return { ok: false, error: "no_url" };
+  }
+  const http = createHttpClient({ userAgent: env().HTTP_USER_AGENT, minIntervalMs: 1000, maxRetries: 1 });
+  let lastError = "";
+  for (const url of urls) {
+    try {
+      const fetched = await importJobFromUrl(http, url, env().HTTP_USER_AGENT);
+      const text = fetched.descriptionText.trim();
+      if (text.length > job.descriptionText.trim().length) {
+        await db().update(schema.jobs).set({ descriptionText: text.slice(0, 60_000), fullTextError: null, updatedAt: new Date() }).where(eq(schema.jobs.id, jobId));
+        await recordEvent("info", "jobs", "job.full_text_fetched", "Full offer text fetched", { host: new URL(url).host }, userId);
+        return { ok: true };
+      }
+      lastError = "not_longer";
+    } catch (err) {
+      lastError = err instanceof Error ? err.message.slice(0, 300) : "fetch_failed";
+    }
+  }
+  await db().update(schema.jobs).set({ fullTextError: lastError || "fetch_failed" }).where(eq(schema.jobs.id, jobId));
+  return { ok: false, error: lastError };
+}
+
 export async function updateJobDescription(userId: string, jobId: string, descriptionText: string) {
   const job = await db().query.jobs.findFirst({ where: and(eq(schema.jobs.userId, userId), eq(schema.jobs.id, jobId)) });
   if (!job) throw new Error("Job not found");
+  if (job.status === "applied") {
+    // Keeping the full text of an application: store it, no re-analysis (no AI cost).
+    await db().update(schema.jobs).set({ descriptionText: descriptionText.slice(0, 60_000), fullTextError: null, updatedAt: new Date() }).where(eq(schema.jobs.id, jobId));
+    return;
+  }
   const p = { title: job.title, descriptionText, salaryMin: job.salaryMin, salaryMax: job.salaryMax };
   await db()
     .update(schema.jobs)

@@ -14,8 +14,11 @@ export type SkillSource = (typeof SKILL_SOURCES)[number];
 export const SKILL_CATEGORIES = ["technical", "tool", "business", "management", "domain", "methodology", "soft", "language"] as const;
 export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
 
-export const JOB_STATUSES = ["new", "pending_review", "accepted", "rejected"] as const;
+export const JOB_STATUSES = ["new", "pending_review", "accepted", "applied", "rejected"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
+
+/** Below this length a stored description is most likely a source snippet, not the full ad. */
+export const FULL_TEXT_MIN_CHARS = 1500;
 
 export const WORK_MODELS = ["remote", "hybrid", "onsite", "unknown"] as const;
 export type WorkModel = (typeof WORK_MODELS)[number];
