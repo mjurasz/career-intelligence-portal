@@ -19,6 +19,7 @@ const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, strin
   rss: { config: { feeds: [{ url: "https://example.com/jobs.rss", companyName: "Company" }] } },
   pracuj: { config: { site: "it.pracuj.pl", location: "warszawa", radiusKm: "30", queries: ["product manager"], useDiscoveryQueries: false, searchUrls: [], maxQueries: 3, maxPagesPerQuery: 1, fetchDetails: true, maxDetailsPerRun: 15 } },
   nofluffjobs: { config: { queries: ["product manager"], useDiscoveryQueries: false, searchUrls: [], maxQueries: 3, fetchDetails: true, maxDetailsPerRun: 15 } },
+  linkedin: { config: { queries: [], useDiscoveryQueries: true, locations: ["Poland"], maxDaysOld: 7, maxQueries: 4, resultsPerQuery: 20, maxDetailsPerRun: 30 } },
   imap_alerts: { config: { host: "imap.gmail.com", port: 993, secure: true, mailbox: "INBOX", sinceDays: 7 }, secrets: { user: "", password: "" } },
 };
 
@@ -63,7 +64,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
       <AutoRefresh active={running} seconds={4} />
       <PageHeader
         title={t.nav.sources}
-        description={pl ? "Oficjalne API, publiczne tablice ofert firm, RSS i Twoje e-maile z alertami. Opcjonalnie eksperymentalne scrapery Pracuj.pl i No Fluff Jobs do testów, nigdy z obchodzeniem zabezpieczeń." : "Official APIs, public company job boards, RSS and your own alert e-mails. Optional experimental Pracuj.pl and No Fluff Jobs scrapers for testing, never bypassing protections."}
+        description={pl ? "Oficjalne API, publiczne tablice ofert firm, RSS i Twoje e-maile z alertami. Opcjonalnie eksperymentalne scrapery Pracuj.pl, No Fluff Jobs i LinkedIn do testów, nigdy z obchodzeniem zabezpieczeń." : "Official APIs, public company job boards, RSS and your own alert e-mails. Optional experimental Pracuj.pl, No Fluff Jobs and LinkedIn scrapers for testing, never bypassing protections."}
         actions={
           <Select aria-label="Add source" value="" onChange={(e) => e.target.value && openNew(e.target.value)} className="w-56">
             <option value="">+ {pl ? "Dodaj źródło" : "Add source"}</option>
