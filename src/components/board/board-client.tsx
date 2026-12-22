@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { DndContext, PointerSensor, KeyboardSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, pointerWithin, rectIntersection, type CollisionDetection, PointerSensor, KeyboardSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { Building2, Calendar, Compass, Download, ExternalLink, FileText, HelpCircle, Layers, Loader2, MapPin, Plus, Send, Sparkles, Wallet, X } from "lucide-react";
 import type { BoardJob } from "@/server/application/job-service";
 import { FULL_TEXT_MIN_CHARS, JOB_STATUSES, REJECTION_REASONS, type JobStatus, type RejectionReason } from "@/server/domain/types";
@@ -67,7 +67,9 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
     else router.refresh();
   }
 
+  const [dragging, setDragging] = useState<Job | null>(null);
   function onDragEnd(e: DragEndEvent) {
+    setDragging(null);
     const job = jobs.find((j) => j.id === e.active.id);
     const target = e.over?.id as JobStatus | undefined;
     if (!job || !target || job.status === target) return;
@@ -135,7 +137,7 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}><X className="h-4 w-4" /> {pl ? "Odznacz" : "Clear"}</Button>
         </div>
       )}
-      <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={dropUnderPointer} onDragStart={(e) => setDragging(jobs.find((j) => j.id === e.active.id) ?? null)} onDragCancel={() => setDragging(null)} onDragEnd={onDragEnd}>
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-x-auto md:grid-cols-5">
           {JOB_STATUSES.map((status) => (
             <Column
@@ -154,6 +156,15 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
             </Column>
           ))}
         </div>
+        {/* Rendered outside the scrolling columns, so the card stays visible while it is dragged to any column. */}
+        <DragOverlay dropAnimation={null}>
+          {dragging && (
+            <div className="w-64 cursor-grabbing rounded-md border border-primary bg-card p-2.5 text-sm shadow-lg">
+              <p className="line-clamp-2 font-medium leading-snug">{dragging.title}</p>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">{dragging.companyName ?? "—"}</p>
+            </div>
+          )}
+        </DragOverlay>
       </DndContext>
       <RejectDialog t={t} open={!!rejecting} description={rejecting ? `${rejecting.title} – ${rejecting.companyName ?? ""}` : undefined} onClose={() => setRejecting(null)} onSubmit={(reason, note) => { if (rejecting) void move(rejecting, "rejected", reason, note); setRejecting(null); }} />
       <RejectDialog t={t} open={bulkRejecting} description={pl ? `Odrzucasz ${selected.size} ofert. Powód trafi do uczenia preferencji.` : `Rejecting ${selected.size} offers. The reason is used to learn your preferences.`} onClose={() => setBulkRejecting(false)} onSubmit={(reason, note) => { void bulkReject(reason, note); setBulkRejecting(false); }} />
@@ -161,6 +172,12 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
     </div>
   );
 }
+
+/** The card lands in the column under the cursor (not the one the dragged card overlaps most); keyboard drags fall back to overlap. */
+const dropUnderPointer: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  return hits.length ? hits : rectIntersection(args);
+};
 
 /** Columns whose offers can be selected for bulk actions. */
 const SELECTABLE: JobStatus[] = ["new", "pending_review"];
@@ -193,7 +210,7 @@ function Column({ status, t, locale, jobs, children, selectable, selectedCount, 
 }
 
 function JobCard({ job, t, locale, onReject, onAccept, onApplied, selectable, selected, onToggle }: { job: Job; t: Dict; locale: string; onReject: () => void; onAccept: () => void; onApplied: () => void; selectable: boolean; selected: boolean; onToggle: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: job.id });
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: job.id });
   const score = job.personalizedScore ?? job.overallScore;
   const salary = formatSalary(job, locale);
   return (
@@ -202,8 +219,7 @@ function JobCard({ job, t, locale, onReject, onAccept, onApplied, selectable, se
       {...attributes}
       {...listeners}
       data-testid="job-card"
-      style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}
-      className={cn("cursor-grab rounded-md border bg-card p-2.5 text-sm shadow-sm active:cursor-grabbing", selected && "border-primary ring-1 ring-primary", isDragging && "z-50 opacity-80 shadow-lg", job.availability === "expired" && "opacity-60")}
+      className={cn("cursor-grab rounded-md border bg-card p-2.5 text-sm shadow-sm active:cursor-grabbing", selected && "border-primary ring-1 ring-primary", isDragging && "opacity-40", job.availability === "expired" && "opacity-60")}
     >
       <div className="flex items-start gap-2">
         {selectable && (
