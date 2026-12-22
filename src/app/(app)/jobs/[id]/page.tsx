@@ -26,7 +26,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const { t, locale } = await serverDict();
   const pl = locale === "pl";
   const { job, analysis } = d;
-  const busy = ["pending", "analyzing"].includes(job.analysisStatus) || ["queued", "generating"].includes(job.cvStatus);
+  const notRequested = job.analysisStatus === "pending" && !job.analysisRequestedAt;
+  const busy = job.analysisStatus === "analyzing" || (job.analysisStatus === "pending" && !notRequested) || ["queued", "generating"].includes(job.cvStatus);
   const salary = formatSalary(job, locale);
   const openQuestions = d.questions.filter((q) => q.status === "open");
   const appliedCv = job.appliedCvVersionId ? d.cvVersions.find((v) => v.id === job.appliedCvVersionId) ?? null : null;
@@ -58,7 +59,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       </Card>
     </div>
   ) : (
-    <EmptyState title={t.analysis[job.analysisStatus]} description={job.analysisError ?? (job.analysisStatus === "filtered_out" ? (pl ? "Oferta odrzucona przez filtr wstępny (bez kosztów AI). Możesz wymusić analizę przyciskiem „Analizuj ponownie”." : "Offer dropped by the prefilter (no AI cost). Use “Re-analyse” to force analysis.") : undefined)} />
+    <EmptyState title={notRequested ? t.board.notAnalysed : t.analysis[job.analysisStatus]} description={notRequested ? (pl ? "Analiza AI nie startuje sama. Uruchom ją przyciskiem „Analizuj ponownie” albo zaznacz oferty na Tablicy i wybierz „Analizuj zaznaczone”." : "AI analysis doesn't start on its own. Start it with “Re-analyse”, or select offers on the Board and choose “Analyse selected”.") : job.analysisError ?? (job.analysisStatus === "filtered_out" ? (pl ? "Oferta odrzucona przez filtr wstępny (bez kosztów AI). Możesz wymusić analizę przyciskiem „Analizuj ponownie”." : "Offer dropped by the prefilter (no AI cost). Use “Re-analyse” to force analysis.") : undefined)} />
   );
 
   const matching = analysis ? (
@@ -163,7 +164,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <p className="text-sm text-muted-foreground">{[job.companyName, job.locationText, job.workModel !== "unknown" ? job.workModel : null, salary].filter(Boolean).join(" · ")}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {job.isDemo && <Badge tone="violet">{t.common.demo}</Badge>}
-            <Badge tone="outline">{t.analysis[job.analysisStatus]}</Badge>
+            <Badge tone="outline">{notRequested ? t.board.notAnalysed : t.analysis[job.analysisStatus]}</Badge>
             {job.availability === "expired" && <Badge tone="red"><AlertTriangle className="h-3 w-3" /> {t.board.expired}</Badge>}
             {job.isExploration && <Badge tone="blue">{t.board.explore}</Badge>}
             {job.primaryUrl && <a href={job.primaryUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs hover:underline">{pl ? "Oryginalna oferta" : "Original offer"} <ExternalLink className="h-3 w-3" /></a>}

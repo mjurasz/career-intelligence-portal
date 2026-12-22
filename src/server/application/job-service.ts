@@ -147,20 +147,46 @@ export async function markMissingPostings(userId: string, sourceId: string, seen
   return expired;
 }
 
-/** Re-queues every offer still waiting for analysis (no profile yet, AI budget, earlier error). */
+const WAITING_ANALYSIS = ["pending", "skipped_budget", "failed"] as const;
+
+/** Starts AI analysis of every offer still waiting for it (not started yet, no profile, AI budget, earlier error). */
 export async function analyzePending(userId: string): Promise<number> {
   const rows = await db()
     .select({ id: schema.jobs.id })
     .from(schema.jobs)
-    .where(and(eq(schema.jobs.userId, userId), inArray(schema.jobs.analysisStatus, ["pending", "skipped_budget", "failed"])));
-  await enqueueAnalysis(rows.map((r) => r.id), userId);
-  return rows.length;
+    .where(and(eq(schema.jobs.userId, userId), inArray(schema.jobs.analysisStatus, [...WAITING_ANALYSIS])));
+  return enqueueAnalysis(rows.map((r) => r.id), userId, { manual: true });
 }
 
-export async function enqueueAnalysis(jobIds: string[], userId: string) {
-  for (const jobId of jobIds) {
-    await enqueue(QUEUES.jobAnalyze, { userId, jobId }, { singletonKey: `analyze:${jobId}` });
+/** Starts AI analysis of the offers the user selected on the board (already analysed ones are skipped). */
+export async function analyzeSelected(userId: string, jobIds: string[]): Promise<number> {
+  return enqueueAnalysis(jobIds, userId, { manual: true });
+}
+
+export async function autoAnalyzeEnabled(userId: string): Promise<boolean> {
+  const s = await db().query.userSettings.findFirst({ where: eq(schema.userSettings.userId, userId), columns: { autoAnalyze: true } });
+  return s?.autoAnalyze ?? false;
+}
+
+/**
+ * Queues AI analysis. Automatic callers (fetching, imports) only queue when the user turned automatic analysis on;
+ * otherwise the offers stay "pending" without a request and wait on the board for the user to start analysis.
+ */
+export async function enqueueAnalysis(jobIds: string[], userId: string, opts: { manual?: boolean } = {}): Promise<number> {
+  if (!jobIds.length) return 0;
+  if (!opts.manual && !(await autoAnalyzeEnabled(userId))) {
+    await db().update(schema.jobs).set({ analysisRequestedAt: null }).where(and(eq(schema.jobs.userId, userId), inArray(schema.jobs.id, jobIds), eq(schema.jobs.analysisStatus, "pending")));
+    return 0;
   }
+  const rows = await db()
+    .update(schema.jobs)
+    .set({ analysisStatus: "pending", analysisRequestedAt: new Date(), analysisError: null })
+    .where(and(eq(schema.jobs.userId, userId), inArray(schema.jobs.id, jobIds), inArray(schema.jobs.analysisStatus, [...WAITING_ANALYSIS])))
+    .returning({ id: schema.jobs.id });
+  for (const { id } of rows) {
+    await enqueue(QUEUES.jobAnalyze, { userId, jobId: id }, { singletonKey: `analyze:${id}` });
+  }
+  return rows.length;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -196,7 +222,7 @@ export async function listBoard(userId: string, f: BoardFilters = {}) {
       id: schema.jobs.id, title: schema.jobs.title, companyName: schema.jobs.companyName, companyLogoUrl: schema.jobs.companyLogoUrl, locationText: schema.jobs.locationText,
       workModel: schema.jobs.workModel, salaryMin: schema.jobs.salaryMin, salaryMax: schema.jobs.salaryMax, salaryCurrency: schema.jobs.salaryCurrency, salaryPeriod: schema.jobs.salaryPeriod,
       salaryIsEstimate: schema.jobs.salaryIsEstimate, primarySource: schema.jobs.primarySource, primaryUrl: schema.jobs.primaryUrl, publishedAt: schema.jobs.publishedAt, detectedAt: schema.jobs.detectedAt,
-      status: schema.jobs.status, appliedAt: schema.jobs.appliedAt, fullTextError: schema.jobs.fullTextError, descriptionLength: sql<number>`length(${schema.jobs.descriptionText})`, boardPosition: schema.jobs.boardPosition, analysisStatus: schema.jobs.analysisStatus, analysisError: schema.jobs.analysisError, cvStatus: schema.jobs.cvStatus, overallScore: schema.jobs.overallScore,
+      status: schema.jobs.status, appliedAt: schema.jobs.appliedAt, fullTextError: schema.jobs.fullTextError, descriptionLength: sql<number>`length(${schema.jobs.descriptionText})`, boardPosition: schema.jobs.boardPosition, analysisStatus: schema.jobs.analysisStatus, analysisRequestedAt: schema.jobs.analysisRequestedAt, analysisError: schema.jobs.analysisError, cvStatus: schema.jobs.cvStatus, overallScore: schema.jobs.overallScore,
       personalizedScore: schema.jobs.personalizedScore, openQuestions: schema.jobs.openQuestions, availability: schema.jobs.availability, isExploration: schema.jobs.isExploration, isDemo: schema.jobs.isDemo, category: schema.jobs.category,
       sourceCount: sql<number>`(select count(*)::int from job_postings jp where jp.job_id = "jobs"."id")`,
     })
@@ -260,7 +286,7 @@ export async function moveJob(userId: string, jobId: string, input: { status: Jo
     await enqueue(QUEUES.cvTailor, { userId, jobId }, { singletonKey: `tailor:${jobId}` });
   }
   if (statusChanged && input.status === "pending_review" && job.analysisStatus !== "done") {
-    await enqueueAnalysis([jobId], userId);
+    await enqueueAnalysis([jobId], userId, { manual: true }); // the user moved it here to review it
   }
   return { ...job, ...patch };
 }
@@ -326,7 +352,7 @@ export async function updateJobDescription(userId: string, jobId: string, descri
     .update(schema.jobs)
     .set({ descriptionText: descriptionText.slice(0, 60_000), contentHash: contentHash(p), analysisStatus: "pending", workModel: job.workModel === "unknown" ? inferWorkModel(descriptionText.slice(0, 3000)) : job.workModel, contractTypes: job.contractTypes.length ? job.contractTypes : inferContractTypes(descriptionText), updatedAt: new Date() })
     .where(eq(schema.jobs.id, jobId));
-  await enqueueAnalysis([jobId], userId);
+  await enqueueAnalysis([jobId], userId, { manual: true }); // "Save & re-analyse"
 }
 
 export async function deleteJob(userId: string, jobId: string) {

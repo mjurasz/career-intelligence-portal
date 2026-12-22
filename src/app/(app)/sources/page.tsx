@@ -20,5 +20,5 @@ export default async function SourcesPage() {
     getPreferences(userId),
   ]);
   const adapters = Object.values(ADAPTERS).map((a) => ({ type: a.type, displayName: a.displayName, description: a.description, compliance: a.compliance, requiresSecrets: Boolean(a.secretsSchema), defaultIntervalMinutes: a.defaultIntervalMinutes, experimental: Boolean(a.experimental) }));
-  return <SourcesClient t={t} locale={locale} data={JSON.parse(JSON.stringify({ sources, runs, adapters, portals: PORTAL_STATUS, autoSync: sync.autoSync, pracujLinks: pracujSearchLinks(sources.find((s) => s.type === "pracuj")?.config, prefs.desiredRoles) }))} />;
+  return <SourcesClient t={t} locale={locale} data={JSON.parse(JSON.stringify({ sources, runs, adapters, portals: PORTAL_STATUS, autoSync: sync.autoSync, autoAnalyze: sync.autoAnalyze, pracujLinks: pracujSearchLinks(sources.find((s) => s.type === "pracuj")?.config, prefs.desiredRoles) }))} />;
 }

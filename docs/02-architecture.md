@@ -105,7 +105,7 @@ sequenceDiagram
   N->>DB: upsert job_postings (source, external_id)
   N->>DB: match fingerprint / similarity → existing job or new job (status NEW)
   S->>DB: sync_runs row (counts, errors) · mark unseen postings
-  S->>Q: job.analyze for new/changed jobs (singletonKey = jobId:contentHash)
+  S->>Q: job.analyze for new/changed jobs only if auto-analysis is on; otherwise they wait for "Analyse selected/all"
   Q->>J: deliver
   J->>J: deterministic prefilter (exclusions, hard constraints)
   J->>AI: Job Classification (cheap model, cached)
