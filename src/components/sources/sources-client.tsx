@@ -8,7 +8,7 @@ import { AutoRefresh, Dialog, ErrorText, useApi } from "@/components/ui/client";
 import { PracujBrowserImport, type PracujLink } from "./pracuj-browser-import";
 
 interface Source { id: string; type: string; name: string; enabled: boolean; config: Record<string, unknown>; hasSecrets: boolean; intervalMinutes: number; nextRunAt: string | null; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; consecutiveFailures: number }
-interface Run { id: string; sourceId: string; trigger: string; status: string; startedAt: string; finishedAt: string | null; fetched: number; created: number; updated: number; duplicates: number; expired: number; errors: { message: string }[] }
+interface Run { id: string; sourceId: string; trigger: string; status: string; startedAt: string; finishedAt: string | null; fetched: number; created: number; updated: number; duplicates: number; expired: number; errors: { message: string; pageText?: string }[] }
 interface Adapter { type: string; displayName: string; description: string; compliance: string; requiresSecrets: boolean; defaultIntervalMinutes: number; experimental?: boolean }
 interface Portal { portal: string; officialApi: boolean; method: string; note: string }
 
@@ -108,6 +108,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
           {data.sources.map((s) => {
             const a = adapterOf(s.type);
             const runs = data.runs.filter((r) => r.sourceId === s.id).slice(0, 5);
+            const pageText = runs[0]?.errors.find((e) => e.pageText)?.pageText;
             return (
               <Card key={s.id}>
                 <CardHeader
@@ -124,6 +125,13 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
                 <CardBody className="space-y-2 text-sm">
                   <p className="text-xs text-muted-foreground">{pl ? "Ostatnio" : "Last run"}: {formatDateTime(s.lastRunAt, locale)} · {pl ? "następnie" : "next"}: {s.enabled && data.autoSync ? formatDateTime(s.nextRunAt, locale) : "—"}</p>
                   {s.lastError && <Alert tone="error">{s.lastError}{s.consecutiveFailures > 0 ? ` (${s.consecutiveFailures}×)` : ""}{s.type === "pracuj" && <> {pl ? "Zamiast tego użyj importu z przeglądarki na górze tej strony." : "Use the browser import at the top of this page instead."}</>}</Alert>}
+                  {pageText && (
+                    <details className="text-xs">
+                      <summary className="cursor-pointer">{pl ? "Tekst nieodczytanej oferty (do zgłoszenia problemu)" : "Text of an offer that could not be read (to report the problem)"}</summary>
+                      <p className="my-1 text-muted-foreground">{pl ? "To widoczny tekst strony oferty, bez hasła i sesji. Przed wysłaniem usuń imiona i nazwiska." : "This is the visible text of the offer page, without your password or session. Remove people's names before sending it."}</p>
+                      <textarea readOnly rows={8} value={pageText} onFocus={(e) => e.target.select()} aria-label={pl ? "Tekst strony oferty" : "Offer page text"} className="w-full rounded-md border bg-background p-2 font-mono" />
+                    </details>
+                  )}
                   {runs.length > 0 && (
                     <table className="w-full text-xs">
                       <thead className="text-left text-muted-foreground"><tr><th>{pl ? "Start" : "Started"}</th><th>Status</th><th className="text-right">{pl ? "pobrane" : "fetched"}</th><th className="text-right">{pl ? "nowe" : "new"}</th><th className="text-right">dup</th><th className="text-right">{pl ? "wygasłe" : "expired"}</th></tr></thead>

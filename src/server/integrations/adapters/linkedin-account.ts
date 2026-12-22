@@ -30,23 +30,38 @@ const Config = z.object({
 });
 type Config = z.infer<typeof Config>;
 
-const DESCRIPTION_HEADING = /^About the job$/;
+/**
+ * The signed-in page follows the account's language, so nothing below may be required: the wording only
+ * makes the result cleaner. The non-English wordings are best guesses, not copied from real pages.
+ */
+const DESCRIPTION_HEADING = /^(about the job|(informacje )?o (tej )?ofercie( pracy)?|informacje o pracy|info zum job|über den job)$/i;
 /** Modules LinkedIn shows below the description. */
-const AFTER_DESCRIPTION = /^(Set alert for similar jobs|About the company|More jobs|Similar jobs|See how you compare|Job search faster with Premium|Interested in working with us|Looking for talent\?|People also viewed|Exclusive Job Seeker Insights)\b/i;
+const AFTER_DESCRIPTION = /^(Set alert for similar jobs|About the company|More jobs|Similar jobs|See how you compare|Job search faster with Premium|Interested in working with us|Looking for talent\?|People also viewed|Exclusive Job Seeker Insights|Ustaw alert|Informacje o firmie$|Podobne oferty( pracy)?$|Więcej ofert( pracy)?$)(?![\p{L}])/iu;
 /** Header lines that are controls or badges, not the title or company. */
-const NOISE = /^(share|save|saved|apply|easy apply|message|follow|show more options|more options|verified( job)?|promoted.*|.*\blogo|company logo.*|back|dismiss|·|\d+ notifications?)$/i;
-const AGE = /\b(?:(\d+)\s*(minute|hour|day|week|month)s?|just now)(?:\s+ago)?\b/i;
-const META = /\bago\b|\bjust now\b|\bapplicants?\b|\bclicked apply\b/i;
+const NOISE = /^(share|save|saved|apply|easy apply|message|follow|show more options|more options|verified( job)?|promoted.*|.*\blogo|company logo.*|back|dismiss|·|\d+ notifications?|udostępnij|zapisz|zapisano|aplikuj.*|łatwe aplikowanie|wiadomość|obserwuj|(pokaż )?więcej( opcji)?|zweryfikowan[aeoy].*|promowan[aeoy].*|logo .*|wstecz|odrzuć|\d+ powiadomie.*)$/iu;
+const CONTROL = /^(save|saved|apply|easy apply|zapisz|zapisano|aplikuj.*|łatwe aplikowanie)$/iu;
+const EXPAND = /^(…|\.\.\.)?\s*((show |see )?(more|less)|(pokaż |zobacz )?(więcej|mniej))$/iu;
+const AGE = /(\d+)\s*(minut|hour|godzin|day|dzień|dni|week|tydzień|tygodni|month|miesiąc|miesięc)/iu;
+const AGE_DAYS: Record<string, number> = { minut: 1 / 1440, hour: 1 / 24, godzin: 1 / 24, day: 1, dzień: 1, dni: 1, week: 7, tydzień: 7, tygodni: 7, month: 30, miesiąc: 30, miesięc: 30 };
+const JUST_NOW = /\bjust now\b|przed chwilą/i;
+/** "place · age · applicants": words where known, otherwise any " · " line with a number in it. */
+const isMeta = (l: string) => l.length < 200 && l.includes(" · ") && (/\d/.test(l) || JUST_NOW.test(l) || /\bago\b|\bapplicants?\b|\bclicked apply\b|temu|kandydat/i.test(l));
+/** Without a known heading, a line this long is taken as running text of the description. */
+const PROSE = 80;
 
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 const cleanTitle = (s: string) => clean(s).replace(/ with verification$/i, "");
 
 function postedAt(text: string, now: Date): Date | null {
+  if (JUST_NOW.test(text)) return now;
   const m = text.match(AGE);
-  if (!m) return null;
-  if (!m[1]) return now;
-  const days = { minute: 1 / 1440, hour: 1 / 24, day: 1, week: 7, month: 30 }[m[2].toLowerCase()]!;
-  return new Date(now.getTime() - Number(m[1]) * days * 86400_000);
+  return m && new Date(now.getTime() - Number(m[1]) * AGE_DAYS[m[2].toLowerCase()] * 86400_000);
+}
+
+/** Lines of the page; a separator on its own line is joined with its neighbours. */
+function pageLines(result: McpResult): string[] {
+  const text = (result.sections?.job_posting ?? "").replace(/\s*\n\s*·\s*\n\s*/g, " · ");
+  return text.split("\n").map(clean).filter(Boolean);
 }
 
 /** Titles by job id from the links on a result page (LinkedIn's newer page has no such links). */
@@ -61,30 +76,49 @@ export function titlesFromSearch(references: McpReference[] = []): Map<string, s
 
 /**
  * Reads an offer from the visible text of its page. The server returns text, not fields: company and
- * title come first, then "place · age · applicants", then buttons, then "About the job".
- * Returns null when the title or the description cannot be identified.
+ * title come first (in either order), then "place · age · applicants", buttons, and the description.
+ * Without a known description heading, the description starts after the last button (or the place
+ * line) above the first long line. Returns null when there is no title or no description.
  */
 export function parseAccountJob(id: string, result: McpResult, titleHint?: string, now = new Date()): NormalizedJob | null {
-  const lines = (result.sections?.job_posting ?? "").split("\n").map(clean).filter(Boolean);
-  const heading = lines.findIndex((l) => DESCRIPTION_HEADING.test(l));
-  if (heading < 0) return null;
-  const header = lines.slice(0, heading);
-  const rest = lines.slice(heading + 1);
-  const end = rest.findIndex((l) => AFTER_DESCRIPTION.test(l));
-  const description = (end < 0 ? rest : rest.slice(0, end)).filter((l) => !/^(…|\.\.\.)?\s*(show )?(more|less)$/i.test(l)).join("\n");
+  const lines = pageLines(result);
+  const refs = (result.references?.job_posting ?? []).flatMap((r) => (r.text && !NOISE.test(clean(r.text)) ? [{ ...r, text: clean(r.text) }] : []));
+  const companies = refs.filter((r) => r.kind === "company").map((r) => r.text);
+  const similar = new Set(refs.filter((r) => r.kind === "job" && r.context === "similar job").map((r) => cleanTitle(r.text)));
 
-  const metaAt = header.findIndex((l) => l.includes(" · ") && META.test(l));
-  const names = (metaAt < 0 ? header : header.slice(0, metaAt)).filter((l) => !NOISE.test(l));
-  const companies = (result.references?.job_posting ?? []).filter((r) => r.kind === "company" && r.text && !NOISE.test(r.text)).map((r) => clean(r.text!));
-  const company = companies.find((c) => names.includes(c)) ?? (metaAt >= 0 && names.length > 1 ? names[0] : null);
-  const title = titleHint ?? (metaAt < 0 ? undefined : names.filter((l) => l !== company).at(-1));
-  if (!title || description.length < 100) return null;
+  const heading = lines.findIndex((l) => DESCRIPTION_HEADING.test(l));
+  let bodyAt = heading + 1;
+  if (heading < 0) {
+    const prose = lines.findIndex((l) => l.length >= PROSE && !isMeta(l));
+    if (prose < 0) return null;
+    const above = lines.slice(0, prose);
+    bodyAt = Math.max(above.findLastIndex((l) => CONTROL.test(l)), above.findIndex(isMeta)) + 1;
+    if (!bodyAt) bodyAt = prose;
+  }
+  const header = lines.slice(0, heading < 0 ? bodyAt : heading);
+  const rest = lines.slice(bodyAt);
+  const end = rest.findIndex((l) => AFTER_DESCRIPTION.test(l) || similar.has(cleanTitle(l)));
+  const description = (end < 0 ? rest : rest.slice(0, end)).filter((l) => !EXPAND.test(l)).join("\n");
+  if (description.length < 100) return null;
+
+  const metaAt = header.findIndex(isMeta);
+  // Another layout puts "company · place" under the title.
+  const pairAt = header.findIndex((l, i) => i !== metaAt && !NOISE.test(l) && (companies.length ? companies.some((c) => l.startsWith(`${c} · `)) : metaAt < 0 && l.split(" · ").length === 2));
+  const pair = pairAt < 0 ? null : header[pairAt].split(" · ");
+  const isName = (l: string) => !NOISE.test(l) && !l.includes(" · ");
+  const names = header.slice(0, pairAt >= 0 ? pairAt : metaAt >= 0 ? metaAt : undefined).filter(isName);
+  const company = pair?.[0] ?? companies.find((c) => names.includes(c)) ?? (metaAt >= 0 && names.length > 1 ? names[0] : null);
+  const ownLink = refs.find((r) => r.kind === "job" && r.url.includes(`/jobs/view/${id}`) && header.includes(r.text))?.text;
+  const candidates = names.filter((l) => l !== company);
+  // With a place line the title is right above it; without one it is the first line that is not the company.
+  const title = titleHint ?? ownLink ?? (pair || metaAt >= 0 ? candidates.at(-1) : candidates[0]);
+  if (!title) return null;
 
   const meta = metaAt < 0 ? "" : header[metaAt];
-  const location = meta.split(" · ")[0].replace(/\s*\((on-site|hybrid|remote)\)$/i, "");
-  const locationText = location && !META.test(location) ? location : null;
+  const location = (pair?.[1] ?? meta.split(" · ")[0]).replace(/\s*\([^)]*\)$/, "");
+  const locationText = location && !AGE.test(location) && !JUST_NOW.test(location) && !/applicant|kandydat/i.test(location) ? location : null;
   const { city, country } = splitLocation(locationText);
-  const stated = inferWorkModel(cleanTitle(title), header.slice(Math.max(metaAt, 0)).join(" "));
+  const stated = inferWorkModel(cleanTitle(title), header.slice(Math.max(metaAt, pairAt, 0)).join(" "));
   return baseJob({
     externalId: id,
     sourceType: "linkedin",
@@ -98,7 +132,8 @@ export function parseAccountJob(id: string, result: McpResult, titleHint?: strin
     contractTypes: inferContractTypes(description),
     descriptionText: description,
     publishedAt: postedAt(meta, now),
-    raw: { via: "linkedin-mcp-server" },
+    // The header shows how title, company and place were recognised, without opening the page again.
+    raw: { via: "linkedin-mcp-server", header: header.slice(-40), headingFound: heading >= 0 },
   });
 }
 
@@ -112,6 +147,8 @@ const STOP: Record<string, { message: string; retryable: boolean }> = {
   browser_unavailable: { message: "The LinkedIn browser could not start; see \"docker compose logs linkedin\".", retryable: true },
   unreachable: { message: "linkedin-mcp-server stopped responding; see \"docker compose logs linkedin\".", retryable: true },
 };
+/** Give up when the first offers all fail: more page views on the account would not help. */
+const MAX_UNREADABLE = 3;
 const MAX_MS = 11 * 60_000; // plus one 190 s call stays below the 15 min expiry of the source.sync queue
 
 interface Deps {
@@ -146,6 +183,7 @@ export function createLinkedinAccountAdapter(deps: Partial<Deps> = {}): JobSourc
       const found = new Map<string, string | undefined>(); // new job id → title from the results
       let known = 0;
       let unreadable = 0;
+      let unreadText: string | undefined;
       let stop: { message: string; retryable: boolean } | null = null;
       let first = true;
       const pause = async () => {
@@ -192,12 +230,15 @@ export function createLinkedinAccountAdapter(deps: Partial<Deps> = {}): JobSourc
           }
         }
         for (const [id, title] of [...found].slice(0, cfg.maxDetailsPerRun)) {
-          if (stop || Date.now() - started > MAX_MS) break;
+          if (stop || Date.now() - started > MAX_MS || (!postings.length && unreadable >= MAX_UNREADABLE)) break;
           const r = await step(`Offer ${id}`, "job_posting", () => mcp.getJob(id));
           if (!r) continue;
           const job = parseAccountJob(id, r, title);
           if (job) postings.push(job);
-          else unreadable++;
+          else {
+            unreadable++;
+            unreadText ??= (r.sections?.job_posting ?? "").slice(0, 6000) || `(no text) ${r.section_errors?.job_posting?.error_message ?? ""}`;
+          }
         }
       } finally {
         await mcp.close().catch(() => undefined);
@@ -206,10 +247,10 @@ export function createLinkedinAccountAdapter(deps: Partial<Deps> = {}): JobSourc
       const stopped = stop as { message: string; retryable: boolean } | null;
       if (stopped && (!postings.length || !stopped.retryable)) throw new SourceError(stopped.message, stopped.retryable);
       if (stopped) warnings.unshift(stopped.message);
-      if (unreadable) warnings.push(`${unreadable} offers could not be read (LinkedIn may show the page in a different layout)`);
+      if (unreadable) warnings.push(`${unreadable} offers could not be read (LinkedIn may show the page in a different layout)${!postings.length && unreadable >= MAX_UNREADABLE ? "; CIP stopped to spare your account" : ""}`);
       if (!stopped && !found.size && !known) warnings.push("LinkedIn returned no offers for these phrases");
       ctx.log("info", `linkedin_account: ${found.size} new offers found, ${postings.length} read, ${known} already known`, { queries });
-      return { postings, complete: false, warnings };
+      return { postings, complete: false, warnings, unreadText };
     },
   };
 }

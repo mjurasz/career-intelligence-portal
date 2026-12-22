@@ -166,7 +166,7 @@ export async function runSync(userId: string, sourceId: string, trigger: "manual
   if (!src) return null;
   const adapter = getAdapter(src.type);
   const [run] = await db().insert(schema.syncRuns).values({ userId, sourceId, trigger }).returning();
-  const warnings: { message: string; retryable: boolean }[] = [];
+  const warnings: { message: string; retryable: boolean; pageText?: string }[] = [];
   try {
     const config = adapter.configSchema.parse(src.config);
     const secrets = decryptJson(src.secretsEncrypted);
@@ -186,6 +186,7 @@ export async function runSync(userId: string, sourceId: string, trigger: "manual
       log: (level, message, context) => void recordEvent(level, `source:${src.type}`, "source.log", message, context ?? {}, userId),
     });
     warnings.push(...result.warnings.map((m) => ({ message: m, retryable: false })));
+    if (result.unreadText && warnings.length) warnings[warnings.length - 1].pageText = result.unreadText;
     const stats = await ingestPostings(userId, src.id, result.postings);
     const expired = result.complete ? await markMissingPostings(userId, src.id, new Set(result.postings.map((p) => p.externalId))) : 0;
     await enqueueAnalysis([...stats.newJobIds, ...stats.changedJobIds], userId);
