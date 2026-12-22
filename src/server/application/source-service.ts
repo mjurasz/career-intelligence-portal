@@ -139,7 +139,7 @@ export async function runSync(userId: string, sourceId: string, trigger: "manual
     const http = createHttpClient({ userAgent: env().HTTP_USER_AGENT, minIntervalMs: 1200 });
     const queries = adapter.usesSearchQueries ? await searchQueriesFor(userId) : [];
     const knownExternalIds = adapter.experimental
-      ? new Set((await db().select({ id: schema.jobPostings.externalId }).from(schema.jobPostings).where(and(eq(schema.jobPostings.userId, userId), eq(schema.jobPostings.sourceType, src.type)))).map((r) => r.id))
+      ? new Set((await db().select({ id: schema.jobPostings.externalId }).from(schema.jobPostings).where(and(eq(schema.jobPostings.userId, userId), eq(schema.jobPostings.sourceType, adapter.postingType ?? src.type)))).map((r) => r.id))
       : undefined;
     const result = await adapter.fetch({
       config,
