@@ -26,7 +26,26 @@ describe("offer page text", () => {
     expect([...titles]).toEqual([["42", "PMO Lead"]]);
     const bare = { sections: { job_posting: `PMO Lead\nAbout the job\n${body}` } };
     expect(parseAccountJob("42", bare, "PMO Lead", now)).toMatchObject({ title: "PMO Lead", companyName: null, locationText: null });
-    expect(parseAccountJob("42", bare, undefined, now)).toBeNull();
+    expect(parseAccountJob("42", bare, undefined, now)).toMatchObject({ title: "PMO Lead", companyName: null });
+  });
+  it("reads a page in Polish, with or without a heading it knows", () => {
+    const pl = (heading: string) => ({
+      sections: { job_posting: `Logo firmy Example Bank\nExample Bank\nUdostępnij\nPokaż więcej opcji\nKierownik projektu IT\nWarszawa, Mazowieckie, Polska · 2 tygodnie temu · Ponad 100 kandydatów\nHybrydowo\nPełny etat\nAplikuj\nZapisz\n${heading}\n${body}\nPoszukujemy osoby, która poprowadzi zespół projektowy i będzie raportować do zarządu banku.\n… więcej\nInna oferta\nInny Bank` },
+      references: { job_posting: [{ kind: "job", url: "/jobs/view/77/", text: "Inna oferta", context: "similar job" }] },
+    });
+    for (const heading of ["Informacje o ofercie pracy", "Nieznany nagłówek"]) {
+      const j = parseAccountJob("42", pl(heading), undefined, now)!;
+      expect(j).toMatchObject({ title: "Kierownik projektu IT", companyName: "Example Bank", city: "Warszawa", country: "Polska", workModel: "hybrid" });
+      expect(j.publishedAt?.toISOString()).toBe("2026-12-08T12:00:00.000Z");
+      expect(j.descriptionText).toContain(body);
+      expect(j.descriptionText).toMatch(/zarządu banku\.$/);
+    }
+  });
+  it("reads the layout with company and place under the title, and separators on their own lines", () => {
+    const j = parseAccountJob("42", { sections: { job_posting: `Engineer\nAcme · Paris\nSave\nAbout the job\n${body}` } }, undefined, now)!;
+    expect(j).toMatchObject({ title: "Engineer", companyName: "Acme", locationText: "Paris" });
+    const split = parseAccountJob("42", { sections: { job_posting: `Acme\nEngineer\nParis, France\n·\n3 days ago\n·\n5 applicants\nAbout the job\n${body}` } }, undefined, now)!;
+    expect(split).toMatchObject({ title: "Engineer", companyName: "Acme", city: "Paris", country: "France" });
   });
   it("rejects a page without a description", () => {
     expect(parseAccountJob("42", { sections: { job_posting: "Example Bank\nPM\nWarsaw · 2 days ago · 5 applicants" } })).toBeNull();
@@ -68,6 +87,13 @@ describe("LinkedIn account adapter", () => {
     expect(calls).toEqual(["search:PM@Poland", "job:1", "job:2", "close"]);
     expect(r.postings).toHaveLength(1);
     expect(r.warnings[0]).toMatch(/limiting requests/);
+  });
+  it("gives up after three unreadable offers and returns the text of the first", async () => {
+    const { calls, fetch } = setup({ search: () => ({ job_ids: ["1", "2", "3", "4", "5"] }), job: (id) => ({ sections: { job_posting: `Page ${id}` } }) });
+    const r = await fetch({});
+    expect(calls).toEqual(["search:PM@Poland", "job:1", "job:2", "job:3", "close"]);
+    expect(r).toMatchObject({ postings: [], unreadText: "Page 1" });
+    expect(r.warnings).toEqual([expect.stringMatching(/^3 offers could not be read.*spare your account$/)]);
   });
   it("asks for a sign-in, and pauses the source when the account is restricted", async () => {
     const fail = (code: string) => setup({ search: () => { throw new LinkedinMcpError("x", code); } });

@@ -253,7 +253,7 @@ export const syncRuns = pgTable(
     updated: integer("updated").notNull().default(0),
     duplicates: integer("duplicates").notNull().default(0),
     expired: integer("expired").notNull().default(0),
-    errors: jsonb("errors").$type<{ message: string; retryable: boolean }[]>().notNull().default([]),
+    errors: jsonb("errors").$type<{ message: string; retryable: boolean; pageText?: string }[]>().notNull().default([]),
   },
   (t) => [index("sync_runs_source_idx").on(t.sourceId, t.startedAt)],
 );

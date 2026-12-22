@@ -26,6 +26,8 @@ export interface AdapterResult {
    */
   complete: boolean;
   warnings: string[];
+  /** Text of the first page that could not be read, shown on the Sources page so the user can report it. */
+  unreadText?: string;
 }
 
 export interface JobSourceAdapter<C = Record<string, unknown>, S = Record<string, string>> {
