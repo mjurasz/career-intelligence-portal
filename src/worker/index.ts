@@ -2,7 +2,7 @@
  * Worker process: executes queued jobs and runs the scheduler. Runs independently of the web UI
  * (start with `npm run worker` or the `worker` service in docker-compose).
  */
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt, or } from "drizzle-orm";
 import type { Job } from "pg-boss";
 import { env } from "@/server/config/env";
 import { db, schema, closeDb } from "@/server/infrastructure/db/client";
@@ -48,7 +48,7 @@ async function recoverStuckWork() {
   const stuck = await db()
     .select({ id: schema.jobs.id, userId: schema.jobs.userId })
     .from(schema.jobs)
-    .where(and(inArray(schema.jobs.analysisStatus, ["pending", "analyzing"]), lt(schema.jobs.updatedAt, new Date(Date.now() - 10 * 60_000))))
+    .where(and(or(eq(schema.jobs.analysisStatus, "analyzing"), and(eq(schema.jobs.analysisStatus, "pending"), isNotNull(schema.jobs.analysisRequestedAt))), lt(schema.jobs.updatedAt, new Date(Date.now() - 10 * 60_000))))
     .limit(500);
   for (const j of stuck) await enqueue(QUEUES.jobAnalyze, { userId: j.userId, jobId: j.id }, { singletonKey: `analyze:${j.id}` });
   const cvStuck = await db().select({ id: schema.jobs.id, userId: schema.jobs.userId }).from(schema.jobs).where(and(eq(schema.jobs.status, "accepted"), inArray(schema.jobs.cvStatus, ["queued", "generating"]), lt(schema.jobs.updatedAt, new Date(Date.now() - 15 * 60_000))));

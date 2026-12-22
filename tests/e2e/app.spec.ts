@@ -192,6 +192,17 @@ test("cards can be dragged by their title, several in a row without reloading", 
   await grab("accepted", "new", false);
 });
 
+test("selected offers can be sent to AI analysis by hand", async ({ page }) => {
+  await login(page);
+  await page.goto("/board");
+  const column = page.getByTestId("column-new");
+  await column.getByRole("checkbox", { name: /Select all|Zaznacz wszystkie/ }).check();
+  const sent = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/api/v1/jobs/analyze-selected"));
+  await page.getByRole("button", { name: /Analyse selected|Analizuj zaznaczone/ }).click();
+  expect((await sent).status()).toBe(200);
+  await expect(page.getByRole("button", { name: /Analyse selected|Analizuj zaznaczone/ })).toHaveCount(0);
+});
+
 test("Pracuj.pl bookmark falls back to the same tab when pop-ups are blocked", async ({ page, context }) => {
   await login(page);
   await page.goto("/sources");

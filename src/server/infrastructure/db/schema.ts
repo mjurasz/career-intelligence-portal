@@ -84,6 +84,8 @@ export const userSettings = pgTable("user_settings", {
   notifications: jsonb("notifications").$type<NotificationSettings>().notNull(),
   /** When false (default), job sources are fetched only when the user presses "Fetch new offers". */
   autoSync: boolean("auto_sync").notNull().default(false),
+  /** Off by default: new offers wait on the board until the user starts AI analysis. */
+  autoAnalyze: boolean("auto_analyze").notNull().default(false),
   updatedAt: updatedAt(),
 });
 
@@ -298,6 +300,8 @@ export const jobs = pgTable(
     fullTextError: text("full_text_error"),
     analysisStatus: analysisStatus("analysis_status").notNull().default("pending"),
     analysisError: text("analysis_error"),
+    /** When AI analysis was requested; a "pending" offer without it waits for the user to start analysis. */
+    analysisRequestedAt: ts("analysis_requested_at"),
     cvStatus: cvStatus("cv_status").notNull().default("none"),
     overallScore: integer("overall_score"),
     personalizedScore: integer("personalized_score"),

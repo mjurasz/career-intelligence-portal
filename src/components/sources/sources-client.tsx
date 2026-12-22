@@ -24,7 +24,7 @@ const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, strin
   imap_alerts: { config: { host: "imap.gmail.com", port: 993, secure: true, mailbox: "INBOX", sinceDays: 7 }, secrets: { user: "", password: "" } },
 };
 
-export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; data: { sources: Source[]; runs: Run[]; adapters: Adapter[]; portals: Portal[]; autoSync: boolean; pracujLinks: PracujLink[] } }) {
+export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; data: { sources: Source[]; runs: Run[]; adapters: Adapter[]; portals: Portal[]; autoSync: boolean; autoAnalyze: boolean; pracujLinks: PracujLink[] } }) {
   const pl = locale === "pl";
   const { call, busy, error } = useApi();
   const [editing, setEditing] = useState<{ id?: string; type: string; name: string; config: string; secrets: string; interval: number } | null>(null);
@@ -87,6 +87,15 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
             {data.autoSync
               ? pl ? "Włączone: źródła są pobierane same, co ustawiony interwał." : "On: sources are fetched on their intervals."
               : pl ? "Wyłączone: oferty pobierasz przyciskiem „Pobierz nowe oferty” na Tablicy (albo ikoną odświeżania przy źródle)." : "Off: fetch offers with the “Fetch new offers” button on the Board (or the refresh icon of a source)."}
+          </span>
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" checked={data.autoAnalyze} disabled={busy} onChange={(e) => void call("/api/v1/sources/sync-status", { method: "PUT", json: { autoAnalyze: e.target.checked } })} />
+            {pl ? "Automatyczna analiza AI nowych ofert" : "Analyse new offers with AI automatically"}
+          </label>
+          <span className="text-xs text-muted-foreground">
+            {data.autoAnalyze
+              ? pl ? "Włączone: każda nowa oferta od razu trafia do analizy (zużywa budżet AI)." : "On: every new offer is analysed right away (uses the AI budget)."
+              : pl ? "Wyłączone: nowe oferty czekają na Tablicy jako „Do analizy”. Przejrzyj je i uruchom analizę: „Analizuj zaznaczone” albo „Analizuj wszystkie”." : "Off: new offers wait on the Board as “Not analysed”. Review them, then use “Analyse selected” or “Analyse all”."}
           </span>
         </CardBody>
       </Card>

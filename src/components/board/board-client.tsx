@@ -50,12 +50,21 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
   const filteredCount = jobs.length - visible.length;
   const waiting = jobs.filter((j) => j.analysisStatus === "pending" || j.analysisStatus === "skipped_budget" || j.analysisStatus === "failed").length;
   const pl = locale === "pl";
-  const busy = jobs.some((j) => j.analysisStatus === "analyzing" || j.analysisStatus === "pending" || j.cvStatus === "queued" || j.cvStatus === "generating");
+  const busy = jobs.some((j) => j.analysisStatus === "analyzing" || (j.analysisStatus === "pending" && j.analysisRequestedAt) || j.cvStatus === "queued" || j.cvStatus === "generating");
 
   async function move(job: Job, status: JobStatus, reasonCode?: RejectionReason, note?: string) {
     setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, status } : j)));
     const ok = await call(`/api/v1/jobs/${job.id}`, { method: "PATCH", json: { status, reasonCode: reasonCode ?? null, note: note ?? null } });
     if (!ok) setJobs(initial);
+  }
+
+  async function analyzeSelectedJobs() {
+    const ids = [...selected];
+    setJobs((prev) => prev.map((j) => (selected.has(j.id) && j.analysisStatus !== "done" ? { ...j, analysisStatus: "pending", analysisRequestedAt: new Date() } : j)));
+    setSelected(new Set());
+    const ok = await call("/api/v1/jobs/analyze-selected", { json: { ids } });
+    if (!ok) setJobs(initial);
+    else router.refresh();
   }
 
   async function bulkReject(reasonCode: RejectionReason, note: string) {
@@ -98,7 +107,7 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
             </Button>
             {waiting > 0 && (
               <Button variant="outline" title={pl ? "Wymaga przeanalizowanego profilu; zużywa budżet AI" : "Needs an analysed profile; uses the AI budget"} onClick={() => void call("/api/v1/jobs/analyze-pending", { json: {} }).then(() => router.refresh())}>
-                <Sparkles className="h-4 w-4" /> {pl ? `Analizuj oczekujące (${waiting})` : `Analyse waiting (${waiting})`}
+                <Sparkles className="h-4 w-4" /> {pl ? `Analizuj wszystkie (${waiting})` : `Analyse all (${waiting})`}
               </Button>
             )}
             <Button onClick={() => setImportOpen(true)}><Plus className="h-4 w-4" /> {t.board.importOffer}</Button>
@@ -134,6 +143,7 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
       {selected.size > 0 && (
         <div className="mb-3 flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm shadow-sm" role="region" aria-label={pl ? "Zaznaczone oferty" : "Selected offers"}>
           <span className="font-medium">{pl ? `Zaznaczono: ${selected.size}` : `Selected: ${selected.size}`}</span>
+          <Button size="sm" variant="outline" onClick={() => void analyzeSelectedJobs()}><Sparkles className="h-4 w-4" /> {pl ? `Analizuj zaznaczone (${selected.size})` : `Analyse selected (${selected.size})`}</Button>
           <Button size="sm" variant="danger" onClick={() => setBulkRejecting(true)}>{pl ? `Odrzuć zaznaczone (${selected.size})` : `Reject selected (${selected.size})`}</Button>
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}><X className="h-4 w-4" /> {pl ? "Odznacz" : "Clear"}</Button>
         </div>
@@ -233,7 +243,7 @@ function JobCard({ job, t, locale, onReject, onAccept, onApplied, selectable, se
           <Link href={`/jobs/${job.id}`} draggable={false} className="line-clamp-2 font-medium leading-snug hover:underline" onClick={(e) => { if (Date.now() - lastDragEnd < 300) e.preventDefault(); }}>{job.title}</Link>
           <div className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground"><Building2 className="h-3 w-3 shrink-0" />{job.companyName ?? "—"}</div>
         </div>
-        {job.analysisStatus === "done" ? <ScoreBadge score={score} size="sm" /> : <Badge tone="outline" className="shrink-0 text-[10px]" title={job.analysisError ?? undefined}>{t.analysis[job.analysisStatus]}</Badge>}
+        {job.analysisStatus === "done" ? <ScoreBadge score={score} size="sm" /> : <Badge tone="outline" className="shrink-0 text-[10px]" title={job.analysisError ?? undefined}>{job.analysisStatus === "pending" && !job.analysisRequestedAt ? t.board.notAnalysed : t.analysis[job.analysisStatus]}</Badge>}
       </div>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
         {job.locationText && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{job.locationText}{job.workModel !== "unknown" ? ` · ${job.workModel}` : ""}</span>}

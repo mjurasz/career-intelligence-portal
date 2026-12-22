@@ -37,6 +37,8 @@ export async function analyzeJob(userId: string, jobId: string, opts: { force?: 
   const job = await db().query.jobs.findFirst({ where: and(eq(schema.jobs.userId, userId), eq(schema.jobs.id, jobId)) });
   if (!job) return { status: "missing" as const };
   if (!opts.force && job.analysisStatus === "done") return { status: "already_done" as const };
+  // Not requested (automatic analysis off): a stale queue entry must not spend the AI budget.
+  if (!opts.force && job.analysisStatus === "pending" && !job.analysisRequestedAt) return { status: "not_requested" as const };
 
   const profile = await buildProfileContext(userId);
   if (!profile.hasProfile) {

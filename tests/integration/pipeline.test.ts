@@ -9,12 +9,12 @@ import { stopQueue } from "@/server/infrastructure/queue";
 import { setAiProvider } from "@/server/ai/gateway";
 import { createUser } from "@/server/application/user-service";
 import { analyzeProfile, getProfile, importDocument } from "@/server/application/profile-service";
-import { ingestPostings, listBoard, moveJob, markMissingPostings, updateJobDescription } from "@/server/application/job-service";
+import { analyzeSelected, enqueueAnalysis, ingestPostings, listBoard, moveJob, markMissingPostings, updateJobDescription } from "@/server/application/job-service";
 import { analyzeJob } from "@/server/application/matching-service";
 import { answerQuestion, listQuestions } from "@/server/application/question-service";
 import { exportVersion, renderVersion, setChangeStatus, tailorForJob } from "@/server/application/cv-service";
 import { savePreferences, getPreferences, getLearnedPreferences } from "@/server/application/preference-service";
-import { createSource, enqueueDueSources, requestRunAll, runSync, setAutoSync, syncStatus } from "@/server/application/source-service";
+import { createSource, enqueueDueSources, requestRunAll, runSync, setAutoAnalyze, setAutoSync, syncStatus } from "@/server/application/source-service";
 import { dashboard } from "@/server/application/insights-service";
 import { deleteAllData, exportAllData } from "@/server/application/privacy-service";
 import { greenhouseAdapter } from "@/server/integrations/adapters/greenhouse";
@@ -82,6 +82,9 @@ describe("MVP flow", () => {
   });
 
   it("5 + 7: analyses the offer with transparent scores and gap categories", async () => {
+    // Analysis never starts on its own: a queued job for an offer the user hasn't sent to analysis does nothing
+    expect((await analyzeJob(userId, jobId)).status).toBe("not_requested");
+    expect(await analyzeSelected(userId, [jobId])).toBe(1);
     const r = await analyzeJob(userId, jobId);
     expect(r.status).toBe("done");
     const job = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) });
@@ -229,10 +232,23 @@ describe("MVP flow", () => {
     await setAutoSync(userId, false);
   });
 
+  it("AI analysis starts only on request unless automatic analysis is turned on", async () => {
+    const queuedFor = async (id: string) => Number(((await db().execute(sql`select count(*)::int as n from pgboss.job where name = 'job.analyze' and data->>'jobId' = ${id}`)).rows[0] as { n: number }).n);
+    const { newJobIds: [a] } = await ingestPostings(userId, null, [baseJob({ externalId: "manual-a", sourceType: "rss", title: "Programme Manager", descriptionText: "Run programmes. ".repeat(20) })]);
+    await enqueueAnalysis([a], userId); // what fetching and imports call
+    expect(await queuedFor(a)).toBe(0);
+    expect((await db().query.jobs.findFirst({ where: eq(schema.jobs.id, a) }))!.analysisRequestedAt).toBeNull();
+    await setAutoAnalyze(userId, true);
+    const { newJobIds: [b] } = await ingestPostings(userId, null, [baseJob({ externalId: "manual-b", sourceType: "rss", title: "Portfolio Manager", descriptionText: "Run portfolios. ".repeat(20) })]);
+    await enqueueAnalysis([b], userId);
+    expect(await queuedFor(b)).toBe(1);
+    await setAutoAnalyze(userId, false);
+  });
+
   it("enforces the AI budget", async () => {
     const settings = await db().query.userSettings.findFirst({ where: eq(schema.userSettings.userId, userId) });
     await db().update(schema.userSettings).set({ ai: { ...settings!.ai, dailyBudgetUsd: 0 } }).where(eq(schema.userSettings.userId, userId));
-    const [j] = await db().insert(schema.jobs).values({ userId, fingerprint: "x", contentHash: "y", title: "Cloud Architect", descriptionText: "Design cloud platforms. ".repeat(40) }).returning();
+    const [j] = await db().insert(schema.jobs).values({ userId, fingerprint: "x", contentHash: "y", title: "Cloud Architect", descriptionText: "Design cloud platforms. ".repeat(40), analysisRequestedAt: new Date() }).returning();
     const r = await analyzeJob(userId, j.id);
     expect(r.status).toBe("skipped");
     const after = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, j.id) });

@@ -93,7 +93,12 @@ export async function syncStatus(userId: string) {
   }
   const [{ running }] = await db().select({ running: sql<number>`count(*)::int` }).from(schema.syncRuns).where(and(eq(schema.syncRuns.userId, userId), eq(schema.syncRuns.status, "running")));
   const settings = await db().query.userSettings.findFirst({ where: eq(schema.userSettings.userId, userId) });
-  return { active: Math.max(queued, running), autoSync: settings?.autoSync ?? false };
+  return { active: Math.max(queued, running), autoSync: settings?.autoSync ?? false, autoAnalyze: settings?.autoAnalyze ?? false };
+}
+
+export async function setAutoAnalyze(userId: string, autoAnalyze: boolean) {
+  await db().update(schema.userSettings).set({ autoAnalyze, updatedAt: new Date() }).where(eq(schema.userSettings.userId, userId));
+  return { autoAnalyze };
 }
 
 export async function setAutoSync(userId: string, autoSync: boolean) {

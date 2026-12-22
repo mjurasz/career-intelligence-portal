@@ -73,7 +73,7 @@ user's behalf.
 | 2 | Master Career Profile | "Analyse documents" runs Career Profile Analyzer; editable profile page |
 | 3 | Preferences | `Search Preferences` page |
 | 4 | Real offers from ≥1 verified source | Adzuna API (official, PL supported), Greenhouse & Lever public job-board APIs, RSS, e-mail alerts (IMAP), URL import |
-| 5 | Automatic matching | `job.analyze` queue triggered after each sync |
+| 5 | Matching | `job.analyze` queue started by the user ("Analyse selected" / "Analyse all", moving a card to Pending review); automatic after each sync only when "automatic AI analysis" is on (off by default) |
 | 6 | Kanban | `/board` with drag & drop |
 | 7 | Gap analysis | Job details → Gap Analysis tab |
 | 8 | Remember confirmed facts | Answers write `skills` rows with `status=confirmed`, `source=user_answer` |
