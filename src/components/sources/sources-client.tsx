@@ -22,7 +22,7 @@ const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, strin
   imap_alerts: { config: { host: "imap.gmail.com", port: 993, secure: true, mailbox: "INBOX", sinceDays: 7 }, secrets: { user: "", password: "" } },
 };
 
-export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; data: { sources: Source[]; runs: Run[]; adapters: Adapter[]; portals: Portal[] } }) {
+export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; data: { sources: Source[]; runs: Run[]; adapters: Adapter[]; portals: Portal[]; autoSync: boolean } }) {
   const pl = locale === "pl";
   const { call, busy, error } = useApi();
   const [editing, setEditing] = useState<{ id?: string; type: string; name: string; config: string; secrets: string; interval: number } | null>(null);
@@ -75,6 +75,19 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
         }
       />
       <ErrorText error={error} />
+      <Card>
+        <CardBody className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" checked={data.autoSync} disabled={busy} onChange={(e) => void call("/api/v1/sources/sync-status", { method: "PUT", json: { autoSync: e.target.checked } })} />
+            {pl ? "Automatyczne pobieranie według interwałów źródeł" : "Fetch automatically on each source's interval"}
+          </label>
+          <span className="text-xs text-muted-foreground">
+            {data.autoSync
+              ? pl ? "Włączone: źródła są pobierane same, co ustawiony interwał." : "On: sources are fetched on their intervals."
+              : pl ? "Wyłączone: oferty pobierasz przyciskiem „Pobierz nowe oferty” na Tablicy (albo ikoną odświeżania przy źródle)." : "Off: fetch offers with the “Fetch new offers” button on the Board (or the refresh icon of a source)."}
+          </span>
+        </CardBody>
+      </Card>
 
       {data.sources.length === 0 ? <EmptyState title={pl ? "Brak skonfigurowanych źródeł" : "No sources configured"} description={pl ? "Zacznij od e-maili z alertami (IMAP) i Jooble (darmowe API). Adzuna jest płatna." : "Start with alert e-mails (IMAP) and Jooble (free API). Adzuna is a paid service."} /> : (
         <div className="grid gap-3 md:grid-cols-2">
@@ -85,7 +98,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
               <Card key={s.id}>
                 <CardHeader
                   title={<span className="flex items-center gap-2">{s.name} {a?.experimental && <Badge tone="violet">{pl ? "eksperymentalne" : "experimental"}</Badge>} {!s.enabled && <Badge tone="amber">{pl ? "wstrzymane" : "paused"}</Badge>}</span>}
-                  description={`${a?.displayName ?? s.type} · ${pl ? "co" : "every"} ${s.intervalMinutes} min`}
+                  description={data.autoSync ? `${a?.displayName ?? s.type} · ${pl ? "co" : "every"} ${s.intervalMinutes} min` : `${a?.displayName ?? s.type} · ${pl ? "ręcznie" : "manual"}`}
                   actions={
                     <div className="flex gap-1">
                       <Button size="icon" variant="ghost" aria-label={t.common.run} title={t.common.run} disabled={busy} onClick={() => call(`/api/v1/sources/${s.id}/run`, { json: {} })}><RefreshCw className="h-4 w-4" /></Button>
@@ -95,7 +108,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
                   }
                 />
                 <CardBody className="space-y-2 text-sm">
-                  <p className="text-xs text-muted-foreground">{pl ? "Ostatnio" : "Last run"}: {formatDateTime(s.lastRunAt, locale)} · {pl ? "następnie" : "next"}: {s.enabled ? formatDateTime(s.nextRunAt, locale) : "—"}</p>
+                  <p className="text-xs text-muted-foreground">{pl ? "Ostatnio" : "Last run"}: {formatDateTime(s.lastRunAt, locale)} · {pl ? "następnie" : "next"}: {s.enabled && data.autoSync ? formatDateTime(s.nextRunAt, locale) : "—"}</p>
                   {s.lastError && <Alert tone="error">{s.lastError}{s.consecutiveFailures > 0 ? ` (${s.consecutiveFailures}×)` : ""}</Alert>}
                   {runs.length > 0 && (
                     <table className="w-full text-xs">

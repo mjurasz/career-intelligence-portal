@@ -82,6 +82,8 @@ export const userSettings = pgTable("user_settings", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   ai: jsonb("ai").$type<AiSettings>().notNull(),
   notifications: jsonb("notifications").$type<NotificationSettings>().notNull(),
+  /** When false (default), job sources are fetched only when the user presses "Fetch new offers". */
+  autoSync: boolean("auto_sync").notNull().default(false),
   updatedAt: updatedAt(),
 });
 

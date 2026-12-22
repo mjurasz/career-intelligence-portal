@@ -14,7 +14,7 @@ import { analyzeJob } from "@/server/application/matching-service";
 import { answerQuestion, listQuestions } from "@/server/application/question-service";
 import { exportVersion, renderVersion, setChangeStatus, tailorForJob } from "@/server/application/cv-service";
 import { savePreferences, getPreferences, getLearnedPreferences } from "@/server/application/preference-service";
-import { createSource, runSync } from "@/server/application/source-service";
+import { createSource, enqueueDueSources, requestRunAll, runSync, setAutoSync, syncStatus } from "@/server/application/source-service";
 import { dashboard } from "@/server/application/insights-service";
 import { deleteAllData, exportAllData } from "@/server/application/privacy-service";
 import { greenhouseAdapter } from "@/server/integrations/adapters/greenhouse";
@@ -162,6 +162,19 @@ describe("MVP flow", () => {
     expect(row!.lastStatus).toBe("failed");
     expect(row!.lastError).toMatch(/app_id/);
     expect(row!.enabled).toBe(false); // permanent config error → paused
+  });
+
+  it("fetches only on demand unless automatic fetching is turned on", async () => {
+    const src = await createSource(userId, { type: "rss", name: "Manual RSS", config: { feeds: [{ url: "https://example.com/jobs.rss" }] } });
+    await db().update(schema.jobSources).set({ nextRunAt: new Date(Date.now() - 60_000) }).where(eq(schema.jobSources.id, src.id));
+    expect((await syncStatus(userId)).autoSync).toBe(false);
+    expect(await enqueueDueSources()).toBe(0); // default: no automatic fetching
+    const { queued } = await requestRunAll(userId);
+    expect(queued).toBeGreaterThanOrEqual(1);
+    expect((await syncStatus(userId)).active).toBeGreaterThanOrEqual(1); // button shows "in progress"
+    await setAutoSync(userId, true);
+    expect(await enqueueDueSources()).toBeGreaterThanOrEqual(1);
+    await setAutoSync(userId, false);
   });
 
   it("enforces the AI budget", async () => {
