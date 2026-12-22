@@ -1,7 +1,7 @@
 /** Explicit search preferences, feedback capture and learned preferences. */
 import { and, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/server/infrastructure/db/client";
-import { applySignal, signalsFromFeedback, type LearnedPreference } from "@/server/domain/learning";
+import { applySignal, signalsFromFeedback, type LearnedPreference, undoSignal } from "@/server/domain/learning";
 import { DEFAULT_SEARCH_PREFERENCES, type RejectionReason, type SearchPreferences } from "@/server/domain/types";
 
 export async function getPreferences(userId: string): Promise<SearchPreferences> {
@@ -36,6 +36,27 @@ export async function recordFeedback(userId: string, jobId: string, action: "acc
       .insert(schema.learnedPreferences)
       .values({ userId, dimension: next.dimension, value: next.value, weight: next.weight, evidenceCount: next.evidenceCount })
       .onConflictDoUpdate({ target: [schema.learnedPreferences.userId, schema.learnedPreferences.dimension, schema.learnedPreferences.value], set: { weight: next.weight, evidenceCount: next.evidenceCount, updatedAt: new Date() } });
+  }
+}
+
+/**
+ * Undoes the most recent accept/reject decision for an offer (e.g. a card dragged back out of Rejected by mistake):
+ * the feedback row is removed and its learning signals are reversed, so a mistake doesn't skew recommendations.
+ */
+export async function retractFeedback(userId: string, jobId: string, action: "accepted" | "rejected") {
+  const [fb] = await db().select().from(schema.jobFeedback).where(and(eq(schema.jobFeedback.userId, userId), eq(schema.jobFeedback.jobId, jobId), eq(schema.jobFeedback.action, action))).orderBy(desc(schema.jobFeedback.createdAt)).limit(1);
+  if (!fb) return;
+  const job = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) });
+  await db().delete(schema.jobFeedback).where(eq(schema.jobFeedback.id, fb.id));
+  if (!job) return;
+  const [analysis] = await db().select().from(schema.jobAnalyses).where(eq(schema.jobAnalyses.jobId, jobId)).orderBy(desc(schema.jobAnalyses.createdAt)).limit(1);
+  const signals = signalsFromFeedback(action, { category: job.category, industry: analysis?.facts.industry ?? null, workModel: job.workModel, seniority: job.seniority, companyName: job.companyName, city: job.city }, fb.reasonCode as RejectionReason | null);
+  const current = await getLearnedPreferences(userId);
+  for (const s of signals) {
+    const cur = current.find((c) => c.dimension === s.dimension && c.value === s.value);
+    const next = undoSignal(cur, s);
+    if (!cur || !next || cur.locked) continue;
+    await db().update(schema.learnedPreferences).set({ weight: next.weight, evidenceCount: next.evidenceCount, updatedAt: new Date() }).where(eq(schema.learnedPreferences.id, cur.id));
   }
 }
 

@@ -47,6 +47,24 @@ test("rejecting by drag & drop asks for a reason", async ({ page }) => {
   await expect(page.getByTestId("column-rejected").getByTestId("job-card").filter({ hasText: "Delivery Manager" })).toBeVisible();
 });
 
+test("a rejected card can be dragged back to fix a mistake", async ({ page }) => {
+  await login(page);
+  await page.goto("/board");
+  const card = page.getByTestId("column-rejected").getByTestId("job-card").filter({ hasText: "Delivery Manager" });
+  const target = page.getByTestId("column-pending_review");
+  const from = (await card.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 80, { steps: 5 });
+  await page.mouse.move(to.x + to.width / 2, to.y + 120, { steps: 15 });
+  const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/v1/jobs/"));
+  await page.mouse.up();
+  expect((await saved).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByTestId("column-pending_review").getByTestId("job-card").filter({ hasText: "Delivery Manager" })).toBeVisible();
+});
+
 test("CV comparison: accept all changes, then export PDF", async ({ page }) => {
   await login(page);
   await page.goto("/board");

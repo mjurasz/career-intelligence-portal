@@ -197,6 +197,16 @@ describe("MVP flow", () => {
     expect(after!.analysisStatus).toBe(before);
   });
 
+  it("moving a card back out of Rejected undoes the learned signal", async () => {
+    const [j] = await db().insert(schema.jobs).values({ userId, fingerprint: "undo", contentHash: "undo", title: "Bad Fit Co role", companyName: "Bad Fit Co", status: "pending_review" }).returning();
+    const companyWeight = async () => (await getLearnedPreferences(userId)).find((p) => p.dimension === "company" && p.value === "bad fit co")?.weight ?? 0;
+    await moveJob(userId, j.id, { status: "rejected", reasonCode: "company" });
+    expect(await companyWeight()).toBeLessThan(0);
+    await moveJob(userId, j.id, { status: "pending_review" });
+    expect(await companyWeight()).toBe(0);
+    expect(await db().select().from(schema.jobFeedback).where(eq(schema.jobFeedback.jobId, j.id))).toHaveLength(0);
+  });
+
   it("records a failed sync with a clear error and backoff", async () => {
     const src = await createSource(userId, { type: "adzuna", name: "Adzuna", config: {} });
     await runSync(userId, src.id, "manual");

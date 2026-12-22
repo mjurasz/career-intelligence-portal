@@ -87,6 +87,13 @@ export function applySignal(current: LearnedPreference | undefined, signal: Sign
   };
 }
 
+/** Reverses a signal that was applied by mistake (the user moved the offer back out of Accepted / Rejected). */
+export function undoSignal(current: LearnedPreference | undefined, signal: Signal): LearnedPreference | undefined {
+  if (!current || current.locked) return current;
+  const weight = Math.max(-1, Math.min(1, current.weight - signal.delta));
+  return { ...current, weight: Math.round(weight * 1000) / 1000, evidenceCount: Math.max(0, current.evidenceCount - 1) };
+}
+
 const IMPACT: Record<LearnedDimension, number> = { role_family: 6, industry: 4, company: 8, work_model: 3, seniority: 4, city: 3 };
 
 /** Score delta (±10 max) applied on top of the objective overall score for ranking only. */

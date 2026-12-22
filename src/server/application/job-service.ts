@@ -12,7 +12,7 @@ import { importJobFromUrl } from "@/server/integrations/url-import";
 import { parsePracujPageData, type PracujPageData } from "@/server/integrations/adapters/pracuj";
 import { parseAlertEmail } from "@/server/integrations/email-alerts";
 import { baseJob, inferContractTypes, inferWorkModel } from "@/server/integrations/normalize";
-import { recordFeedback } from "./preference-service";
+import { recordFeedback, retractFeedback } from "./preference-service";
 
 export interface IngestStats {
   fetched: number;
@@ -243,6 +243,9 @@ export async function moveJob(userId: string, jobId: string, input: { status: Jo
   if (statusChanged && input.status === "accepted" && (job.cvStatus === "none" || job.cvStatus === "failed")) patch.cvStatus = "queued";
   await db().update(schema.jobs).set(patch).where(eq(schema.jobs.id, jobId));
 
+  // Moving a card out of Rejected, or out of Accepted/Applied to anywhere but each other, undoes that decision's learning (fixing a mistake).
+  if (statusChanged && job.status === "rejected") await retractFeedback(userId, jobId, "rejected");
+  if (statusChanged && (job.status === "accepted" || job.status === "applied") && input.status !== "accepted" && input.status !== "applied") await retractFeedback(userId, jobId, "accepted");
   if (statusChanged && ((input.status === "accepted" && job.status !== "applied") || input.status === "rejected")) {
     await recordFeedback(userId, jobId, input.status, input.reasonCode ?? null, input.note ?? null);
   }
