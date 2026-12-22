@@ -14,6 +14,7 @@ export const QUEUES = {
   digest: "digest.send",
   notifyHighMatch: "notify.high-match",
   profileAnalyze: "profile.analyze",
+  jobFullText: "job.full-text",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
@@ -26,6 +27,7 @@ const QUEUE_OPTIONS: Record<QueueName, { retryLimit: number; retryDelay: number;
   [QUEUES.digest]: { retryLimit: 2, retryDelay: 300, expireInSeconds: 600 },
   [QUEUES.notifyHighMatch]: { retryLimit: 3, retryDelay: 120, expireInSeconds: 300 },
   [QUEUES.profileAnalyze]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 1200 },
+  [QUEUES.jobFullText]: { retryLimit: 0, retryDelay: 60, expireInSeconds: 300 },
 };
 
 const g = globalThis as unknown as { __cipBoss?: Promise<PgBoss> };

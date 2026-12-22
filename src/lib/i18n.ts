@@ -5,8 +5,8 @@ export const LOCALES: Locale[] = ["pl", "en"];
 const en = {
   appName: "Career Intelligence",
   nav: { dashboard: "Dashboard", board: "Job board", questions: "Questions", profile: "Career profile", insights: "Career intelligence", sources: "Job sources", preferences: "Search preferences", ai: "AI configuration", logs: "Logs & monitoring", settings: "Settings" },
-  columns: { new: "New", pending_review: "Pending review", accepted: "Accepted", rejected: "Rejected" },
-  columnHints: { new: "Waiting for AI analysis", pending_review: "Analysed – your decision", accepted: "CV tailoring starts automatically", rejected: "Reasons improve recommendations" },
+  columns: { new: "New", pending_review: "Pending review", accepted: "Accepted", applied: "Applied", rejected: "Rejected" },
+  columnHints: { new: "Waiting for AI analysis", pending_review: "Analysed – your decision", accepted: "CV tailoring starts automatically", applied: "Offers you applied to – full ad text is kept", rejected: "Reasons improve recommendations" },
   common: { save: "Save", cancel: "Cancel", delete: "Delete", search: "Search", loading: "Loading…", empty: "Nothing here yet", run: "Run now", edit: "Edit", add: "Add", close: "Close", confirm: "Confirm", reject: "Reject", refine: "Refine", skip: "Skip", open: "Open", export: "Export", saved: "Saved", error: "Something went wrong", demo: "DEMO DATA", logout: "Log out", yes: "Yes", no: "No" },
   board: { importOffer: "Add offer", filter: "Filter offers…", minScore: "Min. score", sort: "Sort", sortScore: "Best match", sortDetected: "Newest", sortPublished: "Published", sortSalary: "Salary", showFiltered: "Show filtered-out", rejectTitle: "Why are you rejecting this offer?", rejectNote: "Optional note", missing: "to confirm", cv: "CV", explore: "Explore", expired: "Expired", reposted: "Reposted", sources: "sources" },
   cvStatus: { none: "—", queued: "CV queued", generating: "Generating CV…", ready: "CV ready", failed: "CV failed" },
@@ -21,8 +21,8 @@ const en = {
 const pl: typeof en = {
   appName: "Career Intelligence",
   nav: { dashboard: "Pulpit", board: "Tablica ofert", questions: "Pytania", profile: "Profil kariery", insights: "Analityka kariery", sources: "Źródła ofert", preferences: "Preferencje", ai: "Konfiguracja AI", logs: "Logi i monitoring", settings: "Ustawienia" },
-  columns: { new: "Nowe", pending_review: "Oczekujące na decyzję", accepted: "Zaakceptowane", rejected: "Odrzucone" },
-  columnHints: { new: "Czekają na analizę AI", pending_review: "Przeanalizowane – Twoja decyzja", accepted: "Dopasowanie CV startuje automatycznie", rejected: "Powody poprawiają rekomendacje" },
+  columns: { new: "Nowe", pending_review: "Oczekujące na decyzję", accepted: "Zaakceptowane", applied: "Zaaplikowane", rejected: "Odrzucone" },
+  columnHints: { new: "Czekają na analizę AI", pending_review: "Przeanalizowane – Twoja decyzja", accepted: "Dopasowanie CV startuje automatycznie", applied: "Wysłane aplikacje – zachowana pełna treść oferty", rejected: "Powody poprawiają rekomendacje" },
   common: { save: "Zapisz", cancel: "Anuluj", delete: "Usuń", search: "Szukaj", loading: "Ładowanie…", empty: "Brak danych", run: "Uruchom teraz", edit: "Edytuj", add: "Dodaj", close: "Zamknij", confirm: "Potwierdź", reject: "Odrzuć", refine: "Doprecyzuj", skip: "Pomiń", open: "Otwórz", export: "Eksport", saved: "Zapisano", error: "Coś poszło nie tak", demo: "DANE DEMO", logout: "Wyloguj", yes: "Tak", no: "Nie" },
   board: { importOffer: "Dodaj ofertę", filter: "Filtruj oferty…", minScore: "Min. ocena", sort: "Sortuj", sortScore: "Najlepsze dopasowanie", sortDetected: "Najnowsze", sortPublished: "Data publikacji", sortSalary: "Wynagrodzenie", showFiltered: "Pokaż odfiltrowane", rejectTitle: "Dlaczego odrzucasz tę ofertę?", rejectNote: "Notatka (opcjonalnie)", missing: "do potwierdzenia", cv: "CV", explore: "Eksploracja", expired: "Wygasła", reposted: "Ponownie opublikowana", sources: "źródła" },
   cvStatus: { none: "—", queued: "CV w kolejce", generating: "Generowanie CV…", ready: "CV gotowe", failed: "Błąd CV" },
