@@ -8,12 +8,11 @@
  */
 export const IMPORT_PATH = "/import/pracuj";
 
-/** Runs on pracuj.pl. Must stay self-contained: it is serialised into the bookmark. */
+/** Runs on pracuj.pl; opens CIP in a new tab, or in the same one when pop-ups are blocked. Must stay self-contained: it is serialised into the bookmark. */
 const SOURCE = String.raw`(async () => {
   const app = __APP__;
   if (!/(^|\.)pracuj\.pl$/.test(location.hostname)) { alert('Otwórz najpierw wyniki wyszukiwania albo ofertę na Pracuj.pl.'); return; }
   const w = window.open('about:blank', '_blank');
-  if (!w) { alert('Przeglądarka zablokowała nowe okno. Zezwól pracuj.pl na wyskakujące okna i kliknij jeszcze raz.'); return; }
   try {
     const read = (doc) => {
       const el = doc.getElementById('__NEXT_DATA__');
@@ -33,8 +32,8 @@ const SOURCE = String.raw`(async () => {
     const bytes = new Uint8Array(await new Response(gz).arrayBuffer());
     let bin = '';
     for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    w.location.href = app + '#' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  } catch (e) { w.close(); alert('CIP: nie udało się odczytać strony (' + e.message + ').'); }
+    (w || window).location.href = app + '#' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch (e) { if (w) w.close(); alert('CIP: nie udało się odczytać strony (' + e.message + ').'); }
 })()`;
 
 export function pracujBookmarklet(origin: string): string {

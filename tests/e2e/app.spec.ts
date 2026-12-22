@@ -152,6 +152,8 @@ test("Pracuj.pl bookmark sends the open results page to the portal", async ({ pa
   await page.goto("/sources");
   const bookmark = page.getByTestId("pracuj-bookmarklet");
   await expect(bookmark).toHaveAttribute("href", /^javascript:/);
+  await bookmark.click();
+  await expect(page.getByRole("button", { name: /Copy bookmark address|Kopiuj adres zakładki/ })).toBeVisible();
   const code = decodeURIComponent((await bookmark.getAttribute("href"))!.slice("javascript:".length));
 
   // A saved results page stands in for the live site, with the opener policy the live site sends.
@@ -199,4 +201,18 @@ test("selected offers can be sent to AI analysis by hand", async ({ page }) => {
   await page.getByRole("button", { name: /Analyse selected|Analizuj zaznaczone/ }).click();
   expect((await sent).status()).toBe(200);
   await expect(page.getByRole("button", { name: /Analyse selected|Analizuj zaznaczone/ })).toHaveCount(0);
+});
+
+test("Pracuj.pl bookmark falls back to the same tab when pop-ups are blocked", async ({ page, context }) => {
+  await login(page);
+  await page.goto("/sources");
+  const bookmark = page.getByTestId("pracuj-bookmarklet");
+  await expect(bookmark).toHaveAttribute("href", /^javascript:/);
+  const code = decodeURIComponent((await bookmark.getAttribute("href"))!.slice("javascript:".length));
+  const html = fs.readFileSync("tests/fixtures/html/pracuj-search.html", "utf8");
+  await context.route("https://it.pracuj.pl/**", (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+  await page.goto("https://it.pracuj.pl/praca/python;kw");
+  await page.evaluate((c) => { window.open = () => null; void (0, eval)(c); }, code);
+  await page.waitForURL("**/import/pracuj*");
+  await expect(page.getByRole("button", { name: /^(Import|Importuj)$/ })).toBeVisible();
 });
