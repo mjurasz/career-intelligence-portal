@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DndContext, PointerSensor, KeyboardSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { Building2, Calendar, Compass, ExternalLink, FileText, HelpCircle, Layers, MapPin, Plus, Sparkles, Wallet, X } from "lucide-react";
+import { Building2, Calendar, Compass, Download, ExternalLink, FileText, HelpCircle, Layers, Loader2, MapPin, Plus, Sparkles, Wallet, X } from "lucide-react";
 import type { BoardJob } from "@/server/application/job-service";
 import { JOB_STATUSES, REJECTION_REASONS, type JobStatus, type RejectionReason } from "@/server/domain/types";
 import type { Dict } from "@/lib/i18n";
@@ -14,12 +14,30 @@ import { ImportDialog } from "./import-dialog";
 
 type Job = Omit<BoardJob, "publishedAt" | "detectedAt"> & { publishedAt: string | null; detectedAt: string };
 
-export function BoardClient({ jobs: initial, t, locale, filters }: { jobs: Job[]; t: Dict; locale: string; filters: Record<string, string | undefined> }) {
+export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSync }: { jobs: Job[]; t: Dict; locale: string; filters: Record<string, string | undefined>; sync: { active: number; autoSync: boolean } }) {
   const router = useRouter();
   const [jobs, setJobs] = useState(initial);
   useEffect(() => setJobs(initial), [initial]);
   const [rejecting, setRejecting] = useState<Job | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [syncActive, setSyncActive] = useState(initialSync.active);
+  useEffect(() => setSyncActive(initialSync.active), [initialSync.active]);
+  // While a fetch is queued or running: poll its state and refresh the board so new offers appear.
+  useEffect(() => {
+    if (!syncActive) return;
+    const id = setInterval(async () => {
+      const r = await fetch("/api/v1/sources/sync-status", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      const active = Number(r?.active ?? r?.data?.active ?? 0);
+      setSyncActive(active);
+      router.refresh();
+    }, 4000);
+    return () => clearInterval(id);
+  }, [syncActive, router]);
+  async function fetchOffers() {
+    setSyncActive((n) => n || 1);
+    const ok = await call("/api/v1/sources/run-all", { json: {} });
+    if (!ok) setSyncActive(0);
+  }
   const [bulkRejecting, setBulkRejecting] = useState(false);
   const toggle = (id: string) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const setMany = (ids: string[], on: boolean) => setSelected((prev) => { const n = new Set(prev); for (const id of ids) { if (on) n.add(id); else n.delete(id); } return n; });
@@ -71,6 +89,10 @@ export function BoardClient({ jobs: initial, t, locale, filters }: { jobs: Job[]
         title={t.nav.board}
         actions={
           <div className="flex gap-2">
+            <Button variant="outline" disabled={syncActive > 0} onClick={() => void fetchOffers()} title={pl ? "Pobiera oferty ze wszystkich włączonych źródeł" : "Fetches offers from all enabled sources"}>
+              {syncActive > 0 ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {syncActive > 0 ? (pl ? `Pobieranie w toku… (${syncActive})` : `Fetching… (${syncActive})`) : pl ? "Pobierz nowe oferty" : "Fetch new offers"}
+            </Button>
             {waiting > 0 && (
               <Button variant="outline" title={pl ? "Wymaga przeanalizowanego profilu; zużywa budżet AI" : "Needs an analysed profile; uses the AI budget"} onClick={() => void call("/api/v1/jobs/analyze-pending", { json: {} }).then(() => router.refresh())}>
                 <Sparkles className="h-4 w-4" /> {pl ? `Analizuj oczekujące (${waiting})` : `Analyse waiting (${waiting})`}

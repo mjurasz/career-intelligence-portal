@@ -1,5 +1,5 @@
 /** Job source configuration, synchronisation runs and scheduling. */
-import { and, desc, eq, lte, or, isNull } from "drizzle-orm";
+import { and, desc, eq, getTableColumns as getTableColumnsOf, lte, or, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/server/infrastructure/db/client";
 import { decryptJson, encryptJson } from "@/server/infrastructure/crypto";
 import { enqueue, QUEUES } from "@/server/infrastructure/queue";
@@ -73,6 +73,32 @@ export async function requestRun(userId: string, sourceId: string, trigger: "man
   const src = await db().query.jobSources.findFirst({ where: and(eq(schema.jobSources.userId, userId), eq(schema.jobSources.id, sourceId)) });
   if (!src) throw new Error("Source not found");
   await enqueue(QUEUES.sourceSync, { userId, sourceId, trigger }, { singletonKey: `sync:${sourceId}` });
+}
+
+/** "Fetch new offers": queues every enabled source of the user (manual trigger). */
+export async function requestRunAll(userId: string) {
+  const sources = await db().select({ id: schema.jobSources.id }).from(schema.jobSources).where(and(eq(schema.jobSources.userId, userId), eq(schema.jobSources.enabled, true)));
+  for (const s of sources) await enqueue(QUEUES.sourceSync, { userId, sourceId: s.id, trigger: "manual" }, { singletonKey: `sync:${s.id}` });
+  return { queued: sources.length };
+}
+
+/** Number of source syncs of this user that are queued or running (for the "in progress" state). */
+export async function syncStatus(userId: string) {
+  let queued = 0;
+  try {
+    const r = await db().execute(sql`select count(*)::int as n from pgboss.job where name = ${QUEUES.sourceSync} and state in ('created', 'retry', 'active') and data->>'userId' = ${userId}`);
+    queued = Number((r.rows[0] as { n: number } | undefined)?.n ?? 0);
+  } catch {
+    queued = 0; // queue schema not created yet (no job was ever enqueued)
+  }
+  const [{ running }] = await db().select({ running: sql<number>`count(*)::int` }).from(schema.syncRuns).where(and(eq(schema.syncRuns.userId, userId), eq(schema.syncRuns.status, "running")));
+  const settings = await db().query.userSettings.findFirst({ where: eq(schema.userSettings.userId, userId) });
+  return { active: Math.max(queued, running), autoSync: settings?.autoSync ?? false };
+}
+
+export async function setAutoSync(userId: string, autoSync: boolean) {
+  await db().update(schema.userSettings).set({ autoSync, updatedAt: new Date() }).where(eq(schema.userSettings.userId, userId));
+  return { autoSync };
 }
 
 /** Search phrases for keyword-based sources: explicit desired roles + career-path keywords (+ AI discovery). */
@@ -153,12 +179,16 @@ export async function runSync(userId: string, sourceId: string, trigger: "manual
   }
 }
 
-/** Scheduler tick: enqueue every enabled scheduled source whose next run is due. */
+/**
+ * Scheduler tick: enqueue every enabled scheduled source whose next run is due – only for users who
+ * turned automatic fetching on (default: off, fetching happens on the "Fetch new offers" button).
+ */
 export async function enqueueDueSources(now = new Date()) {
   const due = await db()
-    .select()
+    .select({ ...getTableColumnsOf(schema.jobSources) })
     .from(schema.jobSources)
-    .where(and(eq(schema.jobSources.enabled, true), or(isNull(schema.jobSources.nextRunAt), lte(schema.jobSources.nextRunAt, now))));
+    .innerJoin(schema.userSettings, eq(schema.userSettings.userId, schema.jobSources.userId))
+    .where(and(eq(schema.jobSources.enabled, true), eq(schema.userSettings.autoSync, true), or(isNull(schema.jobSources.nextRunAt), lte(schema.jobSources.nextRunAt, now))));
   let n = 0;
   for (const s of due) {
     if (!ADAPTERS[s.type]?.scheduled) continue;

@@ -1,6 +1,7 @@
 import { requireUserId } from "@/lib/api";
 import { serverDict } from "@/lib/i18n-server";
 import { listBoard } from "@/server/application/job-service";
+import { syncStatus } from "@/server/application/source-service";
 import { BoardClient } from "@/components/board/board-client";
 
 export const dynamic = "force-dynamic";
@@ -16,5 +17,6 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
     sort: (sp.sort as never) ?? "score",
     includeExpired: sp.expired === "1",
   });
-  return <BoardClient jobs={JSON.parse(JSON.stringify(jobs))} t={t} locale={locale} filters={sp} />;
+  const sync = await syncStatus(userId);
+  return <BoardClient jobs={JSON.parse(JSON.stringify(jobs))} t={t} locale={locale} filters={sp} sync={sync} />;
 }

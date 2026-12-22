@@ -20,6 +20,7 @@ test("board shows labelled demo offers in four columns", async ({ page }) => {
   for (const col of ["new", "pending_review", "accepted", "rejected"]) await expect(page.getByTestId(`column-${col}`)).toBeVisible();
   await expect(page.getByTestId("column-pending_review").getByTestId("job-card")).toHaveCount(2);
   await expect(page.getByTestId("job-card").first().getByText(/^(DEMO DATA|DANE DEMO)$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Fetch new offers|Pobierz nowe oferty/ })).toBeEnabled();
 });
 
 test("rejecting by drag & drop asks for a reason", async ({ page }) => {
