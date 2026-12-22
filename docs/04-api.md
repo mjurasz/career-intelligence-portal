@@ -22,7 +22,7 @@ Mutating requests (non-GET) must be same-origin (Origin header check). Bodies ar
 | POST | `/jobs/{id}/analyze` | Force re-analysis (bypasses the prefilter). |
 | PUT | `/jobs/{id}/description` | Replace the description (e.g. paste the full text when a source only gives a snippet). |
 | POST | `/jobs/{id}/cv` | Queue CV tailoring. |
-| POST | `/jobs/import` | `{mode:"url", url}` · `{mode:"text", title, companyName?, url?, location?, text}` · multipart `.eml` alert e-mail. |
+| POST | `/jobs/import` | `{mode:"url", url}` · `{mode:"text", title, companyName?, url?, location?, text}` · `{mode:"pracuj_page", url, data}` (browser import) · multipart `.eml` alert e-mail. |
 | GET | `/questions?status=all` | Open (or all) gap questions. |
 | POST | `/questions/{id}` | `{action: confirm|reject|refine|skip, answer?}` – updates the skill ledger. |
 | GET / PATCH | `/cv/{id}` | Version + rendered CV / `{action:"status", changeId|"all", status}` · `{action:"edit", op, sectionId, itemId, bulletId, text}` · `{action:"template", template}`. |

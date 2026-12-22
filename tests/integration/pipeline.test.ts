@@ -155,6 +155,18 @@ describe("MVP flow", () => {
     expect(d.realGaps.map((g) => g.skill)).toContain("kubernetes");
   });
 
+  it("full offer text upgrades a listing snippet and a later listing does not overwrite it", async () => {
+    const base = { externalId: "pracuj-upgrade-1", sourceType: "pracuj", title: "Kierownik archiwum map", companyName: "Kartografia Testowa" };
+    const snippet = baseJob({ ...base, descriptionText: "Skrót oferty. ".repeat(20), raw: { snippetOnly: true } });
+    const full = baseJob({ ...base, descriptionText: "Pełna treść oferty. ".repeat(16), raw: { snippetOnly: false } });
+    const [jobId] = (await ingestPostings(userId, null, [snippet])).newJobIds;
+    expect((await ingestPostings(userId, null, [full])).changedJobIds).toEqual([jobId]);
+    expect((await ingestPostings(userId, null, [snippet])).changedJobIds).toEqual([]);
+    const job = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) });
+    expect(job?.descriptionText).toBe(full.descriptionText);
+    await db().delete(schema.jobs).where(eq(schema.jobs.id, jobId));
+  });
+
   it("records a failed sync with a clear error and backoff", async () => {
     const src = await createSource(userId, { type: "adzuna", name: "Adzuna", config: {} });
     await runSync(userId, src.id, "manual");

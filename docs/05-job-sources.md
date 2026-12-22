@@ -6,7 +6,7 @@ Rule followed: **no integration is assumed to exist unless documentation confirm
 
 | Portal | Official public API? | Finding | What CIP does instead |
 |---|---|---|---|
-| **Pracuj.pl** | No | No public job-search API or developer programme. Employer-side integrations exist only for posting offers (partners). The site may serve anti-bot protection to non-browser clients. | Pracuj.pl job-alert e-mails (IMAP adapter or `.eml` upload), single-offer import by URL (only if robots.txt allows; full text read from the page data because the JSON-LD has `description: null`), pasted text. Optional **experimental scraper** (§ 5.2a). |
+| **Pracuj.pl** | No | No public job-search API or developer programme. Employer-side integrations exist only for posting offers (partners). The site may serve anti-bot protection to non-browser clients. | **Browser import** (§ 5.2b), Pracuj.pl job-alert e-mails (IMAP adapter or `.eml` upload), single-offer import by URL (only if robots.txt allows; full text read from the page data because the JSON-LD has `description: null`), pasted text. Optional **experimental scraper** (§ 5.2a). |
 | **No Fluff Jobs** | No | No documented public API or RSS. Only unofficial community scrapers exist. | Alert e-mails, URL import, pasted text. Optional **experimental scraper** (§ 5.2a). |
 | **Bulldogjob** | No | No documented public API; a public RSS feed could not be confirmed. | Alert e-mails, URL import, pasted text. If Bulldogjob (or any board) offers an RSS feed you are subscribed to, the generic RSS adapter can read it. |
 | **LinkedIn Jobs** | No (partner-only) | Job APIs are limited to approved Talent Solutions partners; the site requires login and the User Agreement prohibits automated access. `linkedin.com` is on CIP's policy block list for URL fetching. | LinkedIn job-alert e-mails (IMAP / `.eml`), pasted text. The LinkedIn profile link is stored only; use LinkedIn's "Save to PDF" export as a document. |
@@ -33,6 +33,17 @@ Added at the owner's request for low-volume testing. They are **not** official i
 | **No Fluff Jobs** (`nofluffjobs`) | Server-rendered HTML (Angular SSR): `a[nfj-postings-item]` with `data-cy` test hooks (listing); `#posting-requirements`, `#posting-tasks`, `#posting-description` … (offer). | `https://nofluffjobs.com/pl/?criteria=jobPosition%3D'{phrase}'`, or search URLs copied from the browser (`searchUrls`) to keep your own filters. |
 
 Guard rails (`src/server/integrations/scrape.ts`): robots.txt is checked before every page; at least 5 s between requests to the same host; no login, no cookies; a CAPTCHA, browser-check or 401/403 page **stops the run** with a non-retryable error, which pauses the source (nothing is bypassed). Defaults: up to 3 queries, 1 listing page each, plus the full offer page for at most 15 offers not seen before; one run per day. The page structures are undocumented and can change at any time: a run that parses nothing reports a warning. Not tested against the live sites from the development environment (no access); tested on saved pages (`tests/fixtures/html`, trimmed). No Fluff Jobs listings may show only part of long sections ("pokaż wszystko") in server-rendered HTML.
+
+## 5.2b Pracuj.pl browser import (recommended for Pracuj.pl)
+
+A bookmark ("Dodaj do CIP", on the Sources page) that the user clicks on a Pracuj.pl page they have open. It reads only that page, so nothing is crawled and no protection is involved.
+
+- **Search results page** → every offer on it (about 50–70), as summaries: Pracuj.pl's requirements summary, description excerpts, technologies, salary, location.
+- **Offer page** → the full text. It updates the same offer (same Pracuj.pl id) and queues a new analysis. A later results page never overwrites the full text.
+
+How it works (`src/lib/pracuj-bookmarklet.ts`): the bookmark re-reads the current address, takes the offer data from `__NEXT_DATA__`, and opens `/import/pracuj` with the data gzipped in the URL fragment. A fragment never leaves the browser; `postMessage` is not possible because Pracuj.pl sends `Cross-Origin-Opener-Policy: same-origin`. The portal page shows what was captured and saves it only after **Import** (`POST /jobs/import`, mode `pracuj_page`). The bookmark contains the portal's address, so drag it again after changing the port.
+
+GitHub projects reviewed in December 2026 (e.g. DEENUU1/job-scraper, Matiyaa/find-a-workinator, qemc/pracuj_scraper) fetch the pages with Selenium, `cloudscraper` or `undetected-chromedriver`. The last two exist to get past Cloudflare's bot check, which CIP does not do, so none was adopted.
 
 ## 5.3 Adapter contract
 

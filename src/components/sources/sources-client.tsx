@@ -5,6 +5,7 @@ import type { Dict } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/format";
 import { Alert, Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, Input, PageHeader, Select, Textarea } from "@/components/ui/primitives";
 import { AutoRefresh, Dialog, ErrorText, useApi } from "@/components/ui/client";
+import { PracujBrowserImport, type PracujLink } from "./pracuj-browser-import";
 
 interface Source { id: string; type: string; name: string; enabled: boolean; config: Record<string, unknown>; hasSecrets: boolean; intervalMinutes: number; nextRunAt: string | null; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; consecutiveFailures: number }
 interface Run { id: string; sourceId: string; trigger: string; status: string; startedAt: string; finishedAt: string | null; fetched: number; created: number; updated: number; duplicates: number; expired: number; errors: { message: string }[] }
@@ -22,7 +23,7 @@ const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, strin
   imap_alerts: { config: { host: "imap.gmail.com", port: 993, secure: true, mailbox: "INBOX", sinceDays: 7 }, secrets: { user: "", password: "" } },
 };
 
-export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; data: { sources: Source[]; runs: Run[]; adapters: Adapter[]; portals: Portal[]; autoSync: boolean } }) {
+export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; data: { sources: Source[]; runs: Run[]; adapters: Adapter[]; portals: Portal[]; autoSync: boolean; pracujLinks: PracujLink[] } }) {
   const pl = locale === "pl";
   const { call, busy, error } = useApi();
   const [editing, setEditing] = useState<{ id?: string; type: string; name: string; config: string; secrets: string; interval: number } | null>(null);
@@ -89,6 +90,8 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
         </CardBody>
       </Card>
 
+      <PracujBrowserImport locale={locale} links={data.pracujLinks} />
+
       {data.sources.length === 0 ? <EmptyState title={pl ? "Brak skonfigurowanych źródeł" : "No sources configured"} description={pl ? "Zacznij od e-maili z alertami (IMAP) i Jooble (darmowe API). Adzuna jest płatna." : "Start with alert e-mails (IMAP) and Jooble (free API). Adzuna is a paid service."} /> : (
         <div className="grid gap-3 md:grid-cols-2">
           {data.sources.map((s) => {
@@ -109,7 +112,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
                 />
                 <CardBody className="space-y-2 text-sm">
                   <p className="text-xs text-muted-foreground">{pl ? "Ostatnio" : "Last run"}: {formatDateTime(s.lastRunAt, locale)} · {pl ? "następnie" : "next"}: {s.enabled && data.autoSync ? formatDateTime(s.nextRunAt, locale) : "—"}</p>
-                  {s.lastError && <Alert tone="error">{s.lastError}{s.consecutiveFailures > 0 ? ` (${s.consecutiveFailures}×)` : ""}</Alert>}
+                  {s.lastError && <Alert tone="error">{s.lastError}{s.consecutiveFailures > 0 ? ` (${s.consecutiveFailures}×)` : ""}{s.type === "pracuj" && <> {pl ? "Zamiast tego użyj importu z przeglądarki na górze tej strony." : "Use the browser import at the top of this page instead."}</>}</Alert>}
                   {runs.length > 0 && (
                     <table className="w-full text-xs">
                       <thead className="text-left text-muted-foreground"><tr><th>{pl ? "Start" : "Started"}</th><th>Status</th><th className="text-right">{pl ? "pobrane" : "fetched"}</th><th className="text-right">{pl ? "nowe" : "new"}</th><th className="text-right">dup</th><th className="text-right">{pl ? "wygasłe" : "expired"}</th></tr></thead>

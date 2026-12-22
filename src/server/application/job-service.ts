@@ -9,6 +9,7 @@ import { normalizeCompany } from "@/server/domain/text";
 import type { JobStatus, NormalizedJob, RejectionReason } from "@/server/domain/types";
 import { createHttpClient } from "@/server/integrations/http";
 import { importJobFromUrl } from "@/server/integrations/url-import";
+import { parsePracujPageData, type PracujPageData } from "@/server/integrations/adapters/pracuj";
 import { parseAlertEmail } from "@/server/integrations/email-alerts";
 import { baseJob, inferContractTypes, inferWorkModel } from "@/server/integrations/normalize";
 import { recordFeedback } from "./preference-service";
@@ -37,13 +38,15 @@ export async function ingestPostings(userId: string, sourceId: string | null, po
     });
 
     if (existingPosting) {
-      await db().update(schema.jobPostings).set({ lastSeenAt: now, isActive: true, missedSyncs: 0, url: p.url ?? existingPosting.url }).where(eq(schema.jobPostings.id, existingPosting.id));
+      // A listing snippet never replaces the full text already read from the offer page.
+      const downgrade = p.raw.snippetOnly === true && (existingPosting.raw as Record<string, unknown> | null)?.snippetOnly === false;
+      await db().update(schema.jobPostings).set({ lastSeenAt: now, isActive: true, missedSyncs: 0, url: p.url ?? existingPosting.url, ...(downgrade ? {} : { raw: p.raw }) }).where(eq(schema.jobPostings.id, existingPosting.id));
       const job = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, existingPosting.jobId) });
       if (job) {
         const patch: Partial<typeof schema.jobs.$inferInsert> = { lastSeenAt: now, updatedAt: now };
         if (job.availability === "expired") patch.availability = "reposted";
         // Content changed (and the new one is richer) → re-analyse
-        if (job.contentHash !== hash && p.descriptionText.length >= job.descriptionText.length * 0.8) {
+        if (!downgrade && job.contentHash !== hash && p.descriptionText.length >= job.descriptionText.length * 0.8) {
           Object.assign(patch, jobColumns(p), { contentHash: hash, analysisStatus: job.status === "new" || job.status === "pending_review" ? "pending" : job.analysisStatus });
           stats.changedJobIds.push(job.id);
         }
@@ -267,6 +270,14 @@ export async function importFromUrl(userId: string, url: string) {
   const stats = await ingestPostings(userId, null, [job]);
   await enqueueAnalysis([...stats.newJobIds, ...stats.changedJobIds], userId);
   await recordEvent("info", "jobs", "job.imported_url", "Job imported from URL", { host: new URL(url).host }, userId);
+  return stats;
+}
+
+/** Page data of a Pracuj.pl search or offer page the user has open in their own browser. */
+export async function importFromPracujPage(userId: string, url: string, data: PracujPageData) {
+  const stats = await ingestPostings(userId, null, parsePracujPageData(url, data));
+  await enqueueAnalysis([...stats.newJobIds, ...stats.changedJobIds], userId);
+  await recordEvent("info", "jobs", "job.imported_browser", `Pracuj.pl browser import: ${stats.created} new of ${stats.fetched}`, { fetched: stats.fetched, created: stats.created, updated: stats.updated }, userId);
   return stats;
 }
 

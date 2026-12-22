@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_USER } from "./global-setup";
 
@@ -106,4 +107,24 @@ test("bulk selection rejects several offers with one reason", async ({ page }) =
   expect(json.moved ?? json.data?.moved).toBe(before);
   await page.reload();
   await expect(column.getByTestId("job-card")).toHaveCount(0);
+});
+
+test("Pracuj.pl bookmark sends the open results page to the portal", async ({ page, context }) => {
+  await login(page);
+  await page.goto("/sources");
+  const bookmark = page.getByTestId("pracuj-bookmarklet");
+  await expect(bookmark).toHaveAttribute("href", /^javascript:/);
+  const code = decodeURIComponent((await bookmark.getAttribute("href"))!.slice("javascript:".length));
+
+  // A saved results page stands in for the live site, with the opener policy the live site sends.
+  const html = fs.readFileSync("tests/fixtures/html/pracuj-search.html", "utf8");
+  await context.route("https://it.pracuj.pl/**", (r) => r.fulfill({ contentType: "text/html; charset=utf-8", headers: { "Cross-Origin-Opener-Policy": "same-origin" }, body: html }));
+  await page.goto("https://it.pracuj.pl/praca/python;kw");
+  const opened = context.waitForEvent("page");
+  await page.evaluate((c) => void (0, eval)(c), code);
+  const portal = await opened;
+  await portal.getByRole("button", { name: /^(Import|Importuj)$/ }).click();
+  await expect(portal.getByText(/New: [1-9]|Nowe: [1-9]/)).toBeVisible();
+  await portal.goto("/board");
+  await expect(portal.getByTestId("column-new").getByText("Fullstack Python Software Engineer")).toBeVisible();
 });

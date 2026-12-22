@@ -33,7 +33,8 @@ export function LoginForm({ locale }: { locale: string }) {
             return;
           }
           const next = params.get("next");
-          router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
+          // Keep the fragment: the Pracuj.pl browser import carries its data there.
+          router.push(next && next.startsWith("/") && !next.startsWith("//") ? next + window.location.hash : "/dashboard");
           router.refresh();
         }}
       >
