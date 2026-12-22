@@ -12,7 +12,7 @@
  */
 import { z } from "zod";
 import { htmlToText } from "@/server/domain/text";
-import type { NormalizedJob } from "@/server/domain/types";
+import { FULL_TEXT_MIN_CHARS, type NormalizedJob } from "@/server/domain/types";
 import type { JobSourceAdapter } from "../types";
 import { SourceError } from "../types";
 import { baseJob, inferContractTypes, inferWorkModel, parseSalaryText, safeDate } from "../normalize";
@@ -38,10 +38,18 @@ type Config = z.infer<typeof Config>;
 
 type Json = Record<string, any>;
 
-function queryData(html: string, key: string): Json | null {
+/** The part of a Pracuj.pl page CIP reads, keyed by query name. Also sent by the browser import. */
+export interface PracujPageData {
+  jobOffers?: Json | null;
+  positionedJobOffers?: Json | null;
+  jobOffer?: Json | null;
+}
+
+function pageData(html: string): PracujPageData {
   const next = extractScriptJson<Json>(html, "__NEXT_DATA__");
   const queries: Json[] = next?.props?.pageProps?.dehydratedState?.queries ?? [];
-  return queries.find((q) => Array.isArray(q.queryKey) && q.queryKey[0] === key)?.state?.data ?? null;
+  const get = (key: string) => queries.find((q) => Array.isArray(q.queryKey) && q.queryKey[0] === key)?.state?.data ?? null;
+  return { jobOffers: get("jobOffers"), positionedJobOffers: get("positionedJobOffers"), jobOffer: get("jobOffer") };
 }
 
 function workModelFrom(modes: string[] | undefined, remoteAllowed?: boolean) {
@@ -54,13 +62,22 @@ function workModelFrom(modes: string[] | undefined, remoteAllowed?: boolean) {
 
 /** Parses a Pracuj.pl search results page into snippet-level postings. */
 export function parsePracujSearch(html: string): NormalizedJob[] {
-  const groups: Json[] = [...(queryData(html, "positionedJobOffers")?.groupedOffers ?? []), ...(queryData(html, "jobOffers")?.groupedOffers ?? [])];
+  return searchPostings(pageData(html));
+}
+
+export function searchPostings(data: PracujPageData): NormalizedJob[] {
+  const groups: Json[] = [...(data.positionedJobOffers?.groupedOffers ?? []), ...(data.jobOffers?.groupedOffers ?? [])];
   const out = new Map<string, NormalizedJob>();
   for (const g of groups) {
     for (const o of (g.offers ?? []) as Json[]) {
       if (!o.partitionId || !o.offerAbsoluteUri) continue;
       const sal = parseSalaryText(g.salaryDisplayText);
-      const desc = htmlToText([g.aboutProjectShortDescription, g.jobDescription].filter(Boolean).join("\n\n"));
+      const technologies = ((g.technologies ?? []) as string[]).join(", ");
+      const desc = [g.aiSummary, g.aboutProjectShortDescription, g.jobDescription, technologies && `Technologie: ${technologies}`]
+        .filter(Boolean)
+        .map((part) => htmlToText(String(part)))
+        .join("\n\n")
+        .slice(0, FULL_TEXT_MIN_CHARS - 1); // a summary must never pass for the full ad text
       out.set(String(o.partitionId), baseJob({
         externalId: String(o.partitionId),
         sourceType: "pracuj",
@@ -89,7 +106,11 @@ export function parsePracujSearch(html: string): NormalizedJob[] {
 
 /** Parses a Pracuj.pl offer page (full description). Returns null if the page has no offer data. */
 export function parsePracujOffer(html: string, url: string): NormalizedJob | null {
-  const o = queryData(html, "jobOffer");
+  return offerPosting(pageData(html), url);
+}
+
+export function offerPosting(data: PracujPageData, url: string): NormalizedJob | null {
+  const o = data.jobOffer;
   if (!o?.attributes) return null;
   const a = o.attributes as Json;
   const emp = (a.employment ?? {}) as Json;
@@ -125,13 +146,34 @@ export function parsePracujOffer(html: string, url: string): NormalizedJob | nul
     publishedAt: safeDate(o.publicationDetails?.lastPublishedUtc),
     expiresAt: safeDate(o.publicationDetails?.expirationDateUtc),
     language: o.jobOfferLanguage?.isoCode ?? null,
-    raw: { positionLevels: (emp.positionLevels ?? []).map((p: Json) => p.name), salaryKind: salaried?.salaryKind?.code ?? null },
+    raw: { snippetOnly: false, positionLevels: (emp.positionLevels ?? []).map((p: Json) => p.name), salaryKind: salaried?.salaryKind?.code ?? null },
   });
+}
+
+export const isPracujUrl = (url: string) => /^https:$/.test(new URL(url).protocol) && /(^|\.)pracuj\.pl$/i.test(new URL(url).hostname);
+
+/** Postings from page data captured in the user's own browser (see src/lib/pracuj-bookmarklet.ts). */
+export function parsePracujPageData(url: string, data: PracujPageData): NormalizedJob[] {
+  if (!isPracujUrl(url)) throw new SourceError("Not a Pracuj.pl URL", false);
+  const offer = offerPosting(data, url);
+  const jobs = (offer?.descriptionText ? [offer] : searchPostings(data)).map((j) => ({ ...j, url: j.url && isPracujUrl(j.url) ? j.url : null }));
+  if (!jobs.length) throw new SourceError("No offers found on this Pracuj.pl page", false);
+  return jobs;
+}
+
+/** Search pages to open in the browser: from the saved Pracuj.pl source, else from the given roles. */
+export function pracujSearchLinks(config: unknown, roles: string[]): { label: string; url: string }[] {
+  const cfg = Config.safeParse(config ?? {}).data ?? Config.parse({});
+  const queries = [...new Set([...cfg.queries, ...(cfg.useDiscoveryQueries || !cfg.queries.length ? roles : [])].map((q) => q.trim()).filter(Boolean))];
+  return [
+    ...cfg.searchUrls.filter(isPracujUrl).map((url) => ({ label: decodeURIComponent(new URL(url).pathname.split("/")[2]?.split(";")[0] || new URL(url).hostname), url })),
+    ...queries.map((q) => ({ label: q, url: pracujSearchUrl(cfg, q, 1) })),
+  ].slice(0, 12);
 }
 
 const slug = (s: string) => encodeURIComponent(s.trim().toLowerCase());
 
-export function pracujSearchUrl(cfg: Config, query: string, page: number): string {
+export function pracujSearchUrl(cfg: Pick<Config, "site" | "location" | "radiusKm">, query: string, page: number): string {
   const loc = cfg.location.trim() ? `/${slug(cfg.location)};wp` : "";
   const params = new URLSearchParams();
   if (loc) params.set("rd", cfg.radiusKm);

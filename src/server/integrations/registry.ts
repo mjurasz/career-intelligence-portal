@@ -34,7 +34,7 @@ export function getAdapter(type: string): JobSourceAdapter<any, any> {
  * Shown on the Job Sources page so the user knows what is and is not possible.
  */
 export const PORTAL_STATUS = [
-  { portal: "Pracuj.pl", officialApi: false, method: "E-mail alerts + URL/text import; experimental opt-in scraper", note: "No public job-search API. The experimental scraper reads page data for personal testing; terms likely prohibit it. Stops on CAPTCHA/blocks." },
+  { portal: "Pracuj.pl", officialApi: false, method: "Browser import (bookmark button) + e-mail alerts; experimental opt-in scraper", note: "No public job-search API. The browser import reads the page you have open. The experimental scraper reads page data for personal testing; terms likely prohibit it. Stops on CAPTCHA/blocks." },
   { portal: "No Fluff Jobs", officialApi: false, method: "E-mail alerts + URL/text import; experimental opt-in scraper", note: "No documented public API or RSS. The experimental scraper reads listing pages for personal testing; terms likely prohibit it. Stops on CAPTCHA/blocks." },
   { portal: "Bulldogjob", officialApi: false, method: "E-mail alerts + manual URL/text import", note: "No documented public API; RSS not confirmed. RSS adapter can be used if a feed is offered." },
   { portal: "LinkedIn Jobs", officialApi: false, method: "LinkedIn job-alert e-mails (IMAP / .eml) + manual text paste; experimental opt-in search (JobSpy)", note: "Job APIs are partner-only (Talent Solutions). The User Agreement prohibits automated access. The experimental search reads only pages visible without an account and stops when blocked." },

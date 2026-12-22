@@ -155,6 +155,24 @@ describe("MVP flow", () => {
     expect(d.realGaps.map((g) => g.skill)).toContain("kubernetes");
   });
 
+  it("full offer text upgrades a listing snippet and a later listing does not overwrite it", async () => {
+    const base = { externalId: "pracuj-upgrade-1", sourceType: "pracuj", title: "Kierownik archiwum map", companyName: "Kartografia Testowa" };
+    const snippet = baseJob({ ...base, descriptionText: "Skrót oferty. ".repeat(20), raw: { snippetOnly: true } });
+    const full = baseJob({ ...base, descriptionText: "Pełna treść oferty. ".repeat(16), raw: { snippetOnly: false } });
+    const [jobId] = (await ingestPostings(userId, null, [snippet])).newJobIds;
+    expect((await ingestPostings(userId, null, [full])).changedJobIds).toEqual([jobId]);
+    expect((await ingestPostings(userId, null, [snippet])).changedJobIds).toEqual([]);
+    const job = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) });
+    expect(job?.descriptionText).toBe(full.descriptionText);
+
+    // Applied while only the summary was saved: the full text is still accepted, without re-analysis
+    await db().update(schema.jobs).set({ status: "applied", descriptionText: snippet.descriptionText }).where(eq(schema.jobs.id, jobId));
+    await db().update(schema.jobPostings).set({ raw: { snippetOnly: true } }).where(eq(schema.jobPostings.jobId, jobId));
+    expect((await ingestPostings(userId, null, [full])).changedJobIds).toEqual([]);
+    expect((await db().query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) }))?.descriptionText).toBe(full.descriptionText);
+    await db().delete(schema.jobs).where(eq(schema.jobs.id, jobId));
+  });
+
   it("applied column keeps the full offer text and the CV that was sent", async () => {
     await moveJob(userId, jobId, { status: "applied" });
     const applied = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) });
