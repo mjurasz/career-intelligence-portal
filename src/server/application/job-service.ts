@@ -214,6 +214,13 @@ export async function getJobDetail(userId: string, jobId: string) {
   return { job, postings, analysis: analyses[0] ?? null, previousAnalyses: analyses.slice(1), questions, cvVersions: cvs, feedback };
 }
 
+/** Moves several offers at once (e.g. bulk reject). Offers that do not belong to the user are skipped. */
+export async function moveJobs(userId: string, jobIds: string[], input: { status: JobStatus; reasonCode?: RejectionReason | null; note?: string | null }) {
+  const owned = await db().select({ id: schema.jobs.id }).from(schema.jobs).where(and(eq(schema.jobs.userId, userId), inArray(schema.jobs.id, jobIds)));
+  for (const { id } of owned) await moveJob(userId, id, input);
+  return { moved: owned.length };
+}
+
 export async function moveJob(userId: string, jobId: string, input: { status: JobStatus; position?: number; reasonCode?: RejectionReason | null; note?: string | null }) {
   const job = await db().query.jobs.findFirst({ where: and(eq(schema.jobs.userId, userId), eq(schema.jobs.id, jobId)) });
   if (!job) throw new Error("Job not found");

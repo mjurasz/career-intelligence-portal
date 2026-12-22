@@ -86,3 +86,23 @@ test("importing an offer from pasted text adds it to the board", async ({ page }
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("column-new").getByText("E2E Test Offer – Scrum Master")).toBeVisible();
 });
+
+test("bulk selection rejects several offers with one reason", async ({ page }) => {
+  await login(page);
+  await page.goto("/board");
+  const column = page.getByTestId("column-pending_review");
+  const before = await column.getByTestId("job-card").count();
+  expect(before).toBeGreaterThan(0);
+  await column.getByRole("checkbox", { name: /Select all|Zaznacz wszystkie/ }).check();
+  await page.getByRole("button", { name: /Reject selected|Odrzuć zaznaczone/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /Skills mismatch|Niedopasowanie kompetencji/ }).click();
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/api/v1/jobs/bulk-status"));
+  await dialog.getByRole("button", { name: /^(Reject|Odrzuć)$/ }).click();
+  const res = await saved;
+  expect(res.status()).toBe(200);
+  const json = await res.json();
+  expect(json.moved ?? json.data?.moved).toBe(before);
+  await page.reload();
+  await expect(column.getByTestId("job-card")).toHaveCount(0);
+});

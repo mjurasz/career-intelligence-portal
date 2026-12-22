@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DndContext, PointerSensor, KeyboardSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { Building2, Calendar, Compass, ExternalLink, FileText, HelpCircle, Layers, MapPin, Plus, Sparkles, Wallet } from "lucide-react";
+import { Building2, Calendar, Compass, ExternalLink, FileText, HelpCircle, Layers, MapPin, Plus, Sparkles, Wallet, X } from "lucide-react";
 import type { BoardJob } from "@/server/application/job-service";
 import { JOB_STATUSES, REJECTION_REASONS, type JobStatus, type RejectionReason } from "@/server/domain/types";
 import type { Dict } from "@/lib/i18n";
@@ -19,6 +19,10 @@ export function BoardClient({ jobs: initial, t, locale, filters }: { jobs: Job[]
   const [jobs, setJobs] = useState(initial);
   useEffect(() => setJobs(initial), [initial]);
   const [rejecting, setRejecting] = useState<Job | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkRejecting, setBulkRejecting] = useState(false);
+  const toggle = (id: string) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const setMany = (ids: string[], on: boolean) => setSelected((prev) => { const n = new Set(prev); for (const id of ids) { if (on) n.add(id); else n.delete(id); } return n; });
   const [importOpen, setImportOpen] = useState(false);
   const [showFiltered, setShowFiltered] = useState(false);
   const { call, error } = useApi();
@@ -34,6 +38,15 @@ export function BoardClient({ jobs: initial, t, locale, filters }: { jobs: Job[]
     setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, status } : j)));
     const ok = await call(`/api/v1/jobs/${job.id}`, { method: "PATCH", json: { status, reasonCode: reasonCode ?? null, note: note ?? null } });
     if (!ok) setJobs(initial);
+  }
+
+  async function bulkReject(reasonCode: RejectionReason, note: string) {
+    const ids = [...selected];
+    setJobs((prev) => prev.map((j) => (selected.has(j.id) ? { ...j, status: "rejected" } : j)));
+    setSelected(new Set());
+    const ok = await call("/api/v1/jobs/bulk-status", { json: { ids, status: "rejected", reasonCode, note: note || null } });
+    if (!ok) setJobs(initial);
+    else router.refresh();
   }
 
   function onDragEnd(e: DragEndEvent) {
@@ -93,30 +106,61 @@ export function BoardClient({ jobs: initial, t, locale, filters }: { jobs: Job[]
         </label>
       </div>
       <ErrorText error={error} />
+      {selected.size > 0 && (
+        <div className="mb-3 flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm shadow-sm" role="region" aria-label={pl ? "Zaznaczone oferty" : "Selected offers"}>
+          <span className="font-medium">{pl ? `Zaznaczono: ${selected.size}` : `Selected: ${selected.size}`}</span>
+          <Button size="sm" variant="danger" onClick={() => setBulkRejecting(true)}>{pl ? `Odrzuć zaznaczone (${selected.size})` : `Reject selected (${selected.size})`}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}><X className="h-4 w-4" /> {pl ? "Odznacz" : "Clear"}</Button>
+        </div>
+      )}
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-x-auto md:grid-cols-4">
           {JOB_STATUSES.map((status) => (
-            <Column key={status} status={status} t={t} jobs={visible.filter((j) => j.status === status)}>
+            <Column
+              key={status}
+              status={status}
+              t={t}
+              locale={locale}
+              jobs={visible.filter((j) => j.status === status)}
+              selectable={SELECTABLE.includes(status)}
+              selectedCount={visible.filter((j) => j.status === status && selected.has(j.id)).length}
+              onSelectAll={(on) => setMany(visible.filter((j) => j.status === status).map((j) => j.id), on)}
+            >
               {visible.filter((j) => j.status === status).map((j) => (
-                <JobCard key={j.id} job={j} t={t} locale={locale} onReject={() => setRejecting(j)} onAccept={() => move(j, "accepted")} />
+                <JobCard key={j.id} job={j} t={t} locale={locale} onReject={() => setRejecting(j)} onAccept={() => move(j, "accepted")} selectable={SELECTABLE.includes(status)} selected={selected.has(j.id)} onToggle={() => toggle(j.id)} />
               ))}
             </Column>
           ))}
         </div>
       </DndContext>
-      <RejectDialog t={t} job={rejecting} onClose={() => setRejecting(null)} onSubmit={(reason, note) => { if (rejecting) void move(rejecting, "rejected", reason, note); setRejecting(null); }} />
+      <RejectDialog t={t} open={!!rejecting} description={rejecting ? `${rejecting.title} – ${rejecting.companyName ?? ""}` : undefined} onClose={() => setRejecting(null)} onSubmit={(reason, note) => { if (rejecting) void move(rejecting, "rejected", reason, note); setRejecting(null); }} />
+      <RejectDialog t={t} open={bulkRejecting} description={pl ? `Odrzucasz ${selected.size} ofert. Powód trafi do uczenia preferencji.` : `Rejecting ${selected.size} offers. The reason is used to learn your preferences.`} onClose={() => setBulkRejecting(false)} onSubmit={(reason, note) => { void bulkReject(reason, note); setBulkRejecting(false); }} />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} locale={locale} />
     </div>
   );
 }
 
-function Column({ status, t, jobs, children }: { status: JobStatus; t: Dict; jobs: Job[]; children: React.ReactNode }) {
+/** Columns whose offers can be selected for bulk actions. */
+const SELECTABLE: JobStatus[] = ["new", "pending_review"];
+
+function Column({ status, t, locale, jobs, children, selectable, selectedCount, onSelectAll }: { status: JobStatus; t: Dict; locale: string; jobs: Job[]; children: React.ReactNode; selectable: boolean; selectedCount: number; onSelectAll: (on: boolean) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   return (
     <section ref={setNodeRef} aria-label={t.columns[status]} data-testid={`column-${status}`} className={cn("flex min-h-48 min-w-64 flex-col rounded-lg border bg-muted/40", isOver && "ring-2 ring-primary")}>
       <header className="border-b px-3 py-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">{t.columns[status]}</h2>
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            {selectable && jobs.length > 0 && (
+              <input
+                type="checkbox"
+                aria-label={locale === "pl" ? `Zaznacz wszystkie: ${t.columns[status]}` : `Select all: ${t.columns[status]}`}
+                checked={selectedCount === jobs.length}
+                ref={(el) => { if (el) el.indeterminate = selectedCount > 0 && selectedCount < jobs.length; }}
+                onChange={(e) => onSelectAll(e.target.checked)}
+              />
+            )}
+            {t.columns[status]}
+          </h2>
           <span className="text-xs tabular-nums text-muted-foreground">{jobs.length}</span>
         </div>
         <p className="text-[11px] text-muted-foreground">{t.columnHints[status]}</p>
@@ -126,7 +170,7 @@ function Column({ status, t, jobs, children }: { status: JobStatus; t: Dict; job
   );
 }
 
-function JobCard({ job, t, locale, onReject, onAccept }: { job: Job; t: Dict; locale: string; onReject: () => void; onAccept: () => void }) {
+function JobCard({ job, t, locale, onReject, onAccept, selectable, selected, onToggle }: { job: Job; t: Dict; locale: string; onReject: () => void; onAccept: () => void; selectable: boolean; selected: boolean; onToggle: () => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: job.id });
   const score = job.personalizedScore ?? job.overallScore;
   const salary = formatSalary(job, locale);
@@ -137,9 +181,12 @@ function JobCard({ job, t, locale, onReject, onAccept }: { job: Job; t: Dict; lo
       {...listeners}
       data-testid="job-card"
       style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}
-      className={cn("cursor-grab rounded-md border bg-card p-2.5 text-sm shadow-sm active:cursor-grabbing", isDragging && "z-50 opacity-80 shadow-lg", job.availability === "expired" && "opacity-60")}
+      className={cn("cursor-grab rounded-md border bg-card p-2.5 text-sm shadow-sm active:cursor-grabbing", selected && "border-primary ring-1 ring-primary", isDragging && "z-50 opacity-80 shadow-lg", job.availability === "expired" && "opacity-60")}
     >
       <div className="flex items-start gap-2">
+        {selectable && (
+          <input type="checkbox" className="mt-1 shrink-0" aria-label={`${locale === "pl" ? "Zaznacz" : "Select"}: ${job.title}`} checked={selected} onChange={onToggle} onPointerDown={(e) => e.stopPropagation()} />
+        )}
         <div className="min-w-0 flex-1">
           <Link href={`/jobs/${job.id}`} className="line-clamp-2 font-medium leading-snug hover:underline" onPointerDown={(e) => e.stopPropagation()}>{job.title}</Link>
           <div className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground"><Building2 className="h-3 w-3 shrink-0" />{job.companyName ?? "—"}</div>
@@ -171,11 +218,11 @@ function JobCard({ job, t, locale, onReject, onAccept }: { job: Job; t: Dict; lo
   );
 }
 
-function RejectDialog({ t, job, onClose, onSubmit }: { t: Dict; job: Job | null; onClose: () => void; onSubmit: (r: RejectionReason, note: string) => void }) {
+function RejectDialog({ t, open, description, onClose, onSubmit }: { t: Dict; open: boolean; description?: string; onClose: () => void; onSubmit: (r: RejectionReason, note: string) => void }) {
   const [reason, setReason] = useState<RejectionReason>("role_not_interesting");
   const [note, setNote] = useState("");
   return (
-    <Dialog open={!!job} onOpenChange={(v) => !v && onClose()} title={t.board.rejectTitle} description={job ? `${job.title} – ${job.companyName ?? ""}` : undefined}>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()} title={t.board.rejectTitle} description={description}>
       <div className="grid grid-cols-2 gap-1.5">
         {REJECTION_REASONS.map((r) => (
           <button key={r} type="button" onClick={() => setReason(r)} className={cn("rounded-md border px-2 py-1.5 text-left text-xs", reason === r ? "border-primary bg-accent" : "hover:bg-muted")}>{t.reasons[r]}</button>
