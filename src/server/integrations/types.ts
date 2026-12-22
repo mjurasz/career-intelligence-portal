@@ -42,6 +42,8 @@ export interface JobSourceAdapter<C = Record<string, unknown>, S = Record<string
   readonly scheduled: boolean;
   /** Keyword-based source: receives search phrases from preferences / career paths in `ctx.queries`. */
   readonly usesSearchQueries?: boolean;
+  /** Takes minutes because of long pauses; fetched after the other sources. */
+  readonly slow?: boolean;
   /** Opt-in, unofficial source (HTML scraping for personal testing). Shown with a warning in the UI. */
   readonly experimental?: boolean;
   fetch(ctx: AdapterContext<C, S>): Promise<AdapterResult>;

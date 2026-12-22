@@ -86,6 +86,7 @@ All HTTP goes through `http.ts`: identifying User-Agent, per-host minimum interv
 ## 5.4 Sync lifecycle
 
 1. **Manual by default:** the Board's **Fetch new offers** button (`POST /api/v1/sources/run-all`) queues every enabled source; the button shows "in progress" while syncs are queued or running (`GET /api/v1/sources/sync-status`). Only when the user turns on *automatic fetching* (Sources page, `user_settings.auto_sync`) does the worker's scheduler tick enqueue sources whose `next_run_at` is due (`source.sync`, singleton key per source = idempotent).
+   Sources run one at a time, the slow LinkedIn ones last, and a source already queued is not queued again. When the worker starts, it closes syncs that a restart interrupted (they are not repeated), and runs older than 20 minutes no longer count as in progress.
 2. `runSync` writes a `sync_runs` row, calls the adapter with queries from preferences and career paths, and ingests postings.
 3. Ingestion: exact match on (`source_type`, `external_id`) → update; otherwise fingerprint + fuzzy title/company/city similarity (Dice ≥ 0.86, 60-day window) → merge as a new posting of an existing job (duplicate) or link as a repost of an expired job.
 4. Complete listings mark missing postings; after 2 missed syncs a job becomes `expired`. A weekly availability check covers incomplete sources.

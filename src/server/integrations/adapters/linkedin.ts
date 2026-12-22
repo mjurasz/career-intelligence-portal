@@ -167,6 +167,7 @@ export function createLinkedinAdapter(run: (r: JobSpyRequest) => Promise<JobSpyR
     scheduled: true,
     usesSearchQueries: true,
     experimental: true,
+    slow: true,
     async fetch(ctx) {
       const cfg = ctx.config;
       const queries = [...new Set([...cfg.queries, ...(cfg.useDiscoveryQueries ? ctx.queries : [])].map((q) => q.trim()).filter(Boolean))].slice(0, cfg.maxQueries);

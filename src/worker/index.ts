@@ -9,7 +9,7 @@ import { db, schema, closeDb } from "@/server/infrastructure/db/client";
 import { boss, enqueue, QUEUES, stopQueue } from "@/server/infrastructure/queue";
 import { errorMessage, logger, recordEvent } from "@/server/infrastructure/logger";
 import { runMigrations } from "@/server/infrastructure/db/migrate";
-import { runSync, enqueueDueSources } from "@/server/application/source-service";
+import { closeInterruptedSyncs, runSync, enqueueDueSources } from "@/server/application/source-service";
 import { analyzeJob } from "@/server/application/matching-service";
 import { tailorForJob } from "@/server/application/cv-service";
 import { analyzeProfile } from "@/server/application/profile-service";
@@ -60,6 +60,9 @@ async function main() {
   env();
   await runMigrations();
   const b = await boss();
+
+  const interrupted = await closeInterruptedSyncs();
+  if (interrupted) logger.info({ interrupted }, "closed interrupted source syncs");
 
   await b.work<Data>(QUEUES.sourceSync, { batchSize: 1 }, handler(QUEUES.sourceSync, (d) => runSync(d.userId, d.sourceId!, d.trigger ?? "schedule")));
   await b.work<Data>(QUEUES.jobAnalyze, { batchSize: 1, localConcurrency: 2 } as never, handler(QUEUES.jobAnalyze, (d) => analyzeJob(d.userId, d.jobId!, { force: Boolean(d.force) })));

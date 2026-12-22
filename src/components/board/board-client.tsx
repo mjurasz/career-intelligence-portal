@@ -14,14 +14,17 @@ import { ImportDialog } from "./import-dialog";
 
 type Job = Omit<BoardJob, "publishedAt" | "detectedAt"> & { publishedAt: string | null; detectedAt: string };
 
-export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSync }: { jobs: Job[]; t: Dict; locale: string; filters: Record<string, string | undefined>; sync: { active: number; autoSync: boolean } }) {
+type SyncCurrent = { name: string; startedAt: string } | null;
+
+export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSync }: { jobs: Job[]; t: Dict; locale: string; filters: Record<string, string | undefined>; sync: { active: number; autoSync: boolean; current: SyncCurrent } }) {
   const router = useRouter();
   const [jobs, setJobs] = useState(initial);
   useEffect(() => setJobs(initial), [initial]);
   const [rejecting, setRejecting] = useState<Job | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [syncActive, setSyncActive] = useState(initialSync.active);
-  useEffect(() => setSyncActive(initialSync.active), [initialSync.active]);
+  const [syncCurrent, setSyncCurrent] = useState<SyncCurrent>(initialSync.current);
+  useEffect(() => { setSyncActive(initialSync.active); setSyncCurrent(initialSync.current); }, [initialSync]);
   // While a fetch is queued or running: poll its state and refresh the board so new offers appear.
   useEffect(() => {
     if (!syncActive) return;
@@ -29,6 +32,7 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
       const r = await fetch("/api/v1/sources/sync-status", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
       const active = Number(r?.active ?? r?.data?.active ?? 0);
       setSyncActive(active);
+      setSyncCurrent(r?.current ?? r?.data?.current ?? null);
       router.refresh();
     }, 4000);
     return () => clearInterval(id);
@@ -100,7 +104,12 @@ export function BoardClient({ jobs: initial, t, locale, filters, sync: initialSy
       <PageHeader
         title={t.nav.board}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {syncActive > 0 && syncCurrent && (
+              <span suppressHydrationWarning className="text-xs text-muted-foreground" title={pl ? "Źródła są pobierane po kolei. LinkedIn trwa do kilkunastu minut, bo między stronami są przerwy." : "Sources are fetched one after another. LinkedIn can take over ten minutes because of the pauses between pages."}>
+                {syncCurrent.name} · {pl ? "od" : "since"} {new Date(syncCurrent.startedAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
+              </span>
+            )}
             <Button variant="outline" disabled={syncActive > 0} onClick={() => void fetchOffers()} title={pl ? "Pobiera oferty ze wszystkich włączonych źródeł" : "Fetches offers from all enabled sources"}>
               {syncActive > 0 ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               {syncActive > 0 ? (pl ? `Pobieranie w toku… (${syncActive})` : `Fetching… (${syncActive})`) : pl ? "Pobierz nowe oferty" : "Fetch new offers"}
