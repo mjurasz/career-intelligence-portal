@@ -1,4 +1,5 @@
 node_modules
+.venv-jobspy
 .next
 out
 coverage

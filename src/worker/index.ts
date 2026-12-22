@@ -15,6 +15,7 @@ import { tailorForJob } from "@/server/application/cv-service";
 import { analyzeProfile } from "@/server/application/profile-service";
 import { takeSnapshot } from "@/server/application/insights-service";
 import { verifyAvailability } from "@/server/application/availability-service";
+import { fetchFullText } from "@/server/application/job-service";
 import { notifyHighMatch, sendDigest } from "@/server/application/notification-service";
 import { AiError } from "@/server/ai/types";
 
@@ -63,6 +64,7 @@ async function main() {
   await b.work<Data>(QUEUES.sourceSync, { batchSize: 1 }, handler(QUEUES.sourceSync, (d) => runSync(d.userId, d.sourceId!, d.trigger ?? "schedule")));
   await b.work<Data>(QUEUES.jobAnalyze, { batchSize: 1, localConcurrency: 2 } as never, handler(QUEUES.jobAnalyze, (d) => analyzeJob(d.userId, d.jobId!, { force: Boolean(d.force) })));
   await b.work<Data>(QUEUES.cvTailor, { batchSize: 1 }, handler(QUEUES.cvTailor, (d) => tailorForJob(d.userId, d.jobId!)));
+  await b.work<Data>(QUEUES.jobFullText, { batchSize: 1 }, handler(QUEUES.jobFullText, async (d) => { await fetchFullText(d.userId, d.jobId!); }));
   await b.work<Data>(QUEUES.profileAnalyze, { batchSize: 1 }, handler(QUEUES.profileAnalyze, (d) => analyzeProfile(d.userId)));
   await b.work<Data>(QUEUES.notifyHighMatch, { batchSize: 1 }, handler(QUEUES.notifyHighMatch, (d) => notifyHighMatch(d.userId, d.jobId!)));
   await b.work<Data>(QUEUES.availability, { batchSize: 1 }, handler(QUEUES.availability, async () => { for (const id of await allUserIds()) await verifyAvailability(id); }));

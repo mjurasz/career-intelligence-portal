@@ -13,6 +13,14 @@ npm run dev                   # web on http://localhost:3000
 npm run worker                # second terminal: scheduler + background jobs
 ```
 
+Optional, for the LinkedIn source (included in the Docker image): Python ≥ 3.11 with JobSpy.
+
+```bash
+python3 -m venv .venv-jobspy
+.venv-jobspy/bin/pip install -r scripts/jobspy/requirements.txt
+# in .env: JOBSPY_PYTHON=.venv-jobspy/bin/python   (Windows: .venv-jobspy\Scripts\python.exe)
+```
+
 Optional demo account with clearly labelled fictional data (no AI calls):
 `npm run db:seed -- --email demo@example.com` (refuses to write into an account that already has documents).
 

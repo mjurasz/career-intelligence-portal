@@ -89,6 +89,26 @@ test("importing an offer from pasted text adds it to the board", async ({ page }
   await expect(page.getByTestId("column-new").getByText("E2E Test Offer – Scrum Master")).toBeVisible();
 });
 
+test("marking an accepted offer as applied moves it to the Applied column", async ({ page }) => {
+  await login(page);
+  await page.goto("/board");
+  const card = page.getByTestId("column-new").getByTestId("job-card").first();
+  const title = (await card.locator("a").first().innerText()).trim();
+  await card.locator("a").first().click();
+  const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/v1/jobs/"));
+  await page.getByRole("combobox", { name: "Status" }).selectOption("accepted");
+  expect((await saved).status()).toBe(200);
+  await page.goto("/board");
+  const accepted = page.getByTestId("column-accepted").getByTestId("job-card").filter({ hasText: title });
+  await expect(accepted).toBeVisible();
+  await accepted.getByRole("button", { name: /I applied|Zaaplikowałem/ }).click();
+  const applied = page.getByTestId("column-applied").getByTestId("job-card").filter({ hasText: title });
+  await expect(applied).toBeVisible();
+  await expect(applied.getByText(/Applied|Aplikowano/).first()).toBeVisible();
+  await applied.locator("a").first().click();
+  await expect(page.getByText(/The ad text is frozen|Treść oferty jest zamrożona/)).toBeVisible();
+});
+
 test("bulk selection rejects several offers with one reason", async ({ page }) => {
   await login(page);
   await page.goto("/board");

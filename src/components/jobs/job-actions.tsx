@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, RefreshCw, Trash2 } from "lucide-react";
+import { Download, FileText, RefreshCw, Trash2 } from "lucide-react";
 import { Button, Select, Textarea } from "@/components/ui/primitives";
 import { ErrorText, useApi } from "@/components/ui/client";
 import type { Dict } from "@/lib/i18n";
@@ -36,7 +36,24 @@ function confirmDelete(pl: boolean) {
   return window.confirm(pl ? "Usunąć tę ofertę z tablicy?" : "Delete this offer from the board?");
 }
 
-export function DescriptionEditor({ jobId, initial, locale }: { jobId: string; initial: string; locale: string }) {
+/** Fetches the full ad text from the offer's URL (polite import: robots.txt honoured, no CAPTCHA bypass). */
+export function FetchFullTextButton({ jobId, locale }: { jobId: string; locale: string }) {
+  const pl = locale === "pl";
+  const { call, busy, error } = useApi();
+  const [result, setResult] = useState<string | null>(null);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
+        const r = await call<{ ok: boolean; error?: string }>(`/api/v1/jobs/${jobId}/full-text`, { json: {} });
+        if (r) setResult(r.ok ? (pl ? "Pobrano pełną treść." : "Full text fetched.") : (pl ? `Nie udało się pobrać automatycznie (${r.error}). Wklej treść w zakładce „Treść”.` : `Could not fetch automatically (${r.error}). Paste the text in the Description tab.`));
+      }}><Download className="h-3.5 w-3.5" /> {busy ? (pl ? "Pobieranie…" : "Fetching…") : (pl ? "Pobierz pełną treść" : "Fetch full text")}</Button>
+      {result && <span className="text-xs text-muted-foreground">{result}</span>}
+      <ErrorText error={error} />
+    </span>
+  );
+}
+
+export function DescriptionEditor({ jobId, initial, locale, applied = false }: { jobId: string; initial: string; locale: string; applied?: boolean }) {
   const pl = locale === "pl";
   const [text, setText] = useState(initial);
   const [editing, setEditing] = useState(false);
@@ -52,7 +69,7 @@ export function DescriptionEditor({ jobId, initial, locale }: { jobId: string; i
     <div className="space-y-2">
       <Textarea rows={16} value={text} onChange={(e) => setText(e.target.value)} />
       <div className="flex gap-2">
-        <Button size="sm" disabled={busy || text.length < 100} onClick={async () => { if (await call(`/api/v1/jobs/${jobId}/description`, { method: "PUT", json: { text } })) setEditing(false); }}>{pl ? "Zapisz i analizuj" : "Save & re-analyse"}</Button>
+        <Button size="sm" disabled={busy || text.length < 100} onClick={async () => { if (await call(`/api/v1/jobs/${jobId}/description`, { method: "PUT", json: { text } })) setEditing(false); }}>{applied ? (pl ? "Zapisz" : "Save") : pl ? "Zapisz i analizuj" : "Save & re-analyse"}</Button>
         <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>{pl ? "Anuluj" : "Cancel"}</Button>
       </div>
       <ErrorText error={error} />

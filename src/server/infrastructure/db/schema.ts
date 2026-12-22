@@ -57,7 +57,7 @@ export const skillCategory = pgEnum("skill_category", [
   "soft",
   "language",
 ]);
-export const jobStatus = pgEnum("job_status", ["new", "pending_review", "accepted", "rejected"]);
+export const jobStatus = pgEnum("job_status", ["new", "pending_review", "accepted", "applied", "rejected"]);
 export const analysisStatus = pgEnum("analysis_status", ["pending", "filtered_out", "analyzing", "done", "failed", "skipped_budget"]);
 export const cvStatus = pgEnum("cv_status", ["none", "queued", "generating", "ready", "failed"]);
 export const availabilityStatus = pgEnum("availability_status", ["active", "expired", "unknown", "reposted"]);
@@ -291,6 +291,11 @@ export const jobs = pgTable(
     status: jobStatus("status").notNull().default("new"),
     statusChangedAt: ts("status_changed_at").notNull().defaultNow(),
     boardPosition: doublePrecision("board_position").notNull().default(0),
+    /** Set when the user marks the offer as applied; the description is frozen from then on. */
+    appliedAt: ts("applied_at"),
+    appliedCvVersionId: uuid("applied_cv_version_id"),
+    /** Why the full ad text could not be fetched automatically (null when fetched or not attempted). */
+    fullTextError: text("full_text_error"),
     analysisStatus: analysisStatus("analysis_status").notNull().default("pending"),
     analysisError: text("analysis_error"),
     cvStatus: cvStatus("cv_status").notNull().default("none"),

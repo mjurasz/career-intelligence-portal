@@ -1,15 +1,15 @@
 # 5. Job sources: verification and integration design
 
-Rule followed: **no integration is assumed to exist unless documentation confirms it; no CAPTCHA, login wall or rate-limit protection is bypassed; no scraping of portals that do not offer an API.** Status verified in December 2026.
+Rule followed: **no integration is assumed to exist unless documentation confirms it; no CAPTCHA, login wall or rate-limit protection is bypassed; portals without an API are scraped only by opt-in experimental sources (§ 5.2a, § 5.2b).** Status verified in December 2026.
 
 ## 5.1 Portals named in the requirements
 
 | Portal | Official public API? | Finding | What CIP does instead |
 |---|---|---|---|
-| **Pracuj.pl** | No | No public job-search API or developer programme. Employer-side integrations exist only for posting offers (partners). The site may serve anti-bot protection to non-browser clients. | **Browser import** (§ 5.2b), Pracuj.pl job-alert e-mails (IMAP adapter or `.eml` upload), single-offer import by URL (only if robots.txt allows; full text read from the page data because the JSON-LD has `description: null`), pasted text. Optional **experimental scraper** (§ 5.2a). |
+| **Pracuj.pl** | No | No public job-search API or developer programme. Employer-side integrations exist only for posting offers (partners). The site may serve anti-bot protection to non-browser clients. | **Browser import** (§ 5.2c), Pracuj.pl job-alert e-mails (IMAP adapter or `.eml` upload), single-offer import by URL (only if robots.txt allows; full text read from the page data because the JSON-LD has `description: null`), pasted text. Optional **experimental scraper** (§ 5.2a). |
 | **No Fluff Jobs** | No | No documented public API or RSS. Only unofficial community scrapers exist. | Alert e-mails, URL import, pasted text. Optional **experimental scraper** (§ 5.2a). |
 | **Bulldogjob** | No | No documented public API; a public RSS feed could not be confirmed. | Alert e-mails, URL import, pasted text. If Bulldogjob (or any board) offers an RSS feed you are subscribed to, the generic RSS adapter can read it. |
-| **LinkedIn Jobs** | No (partner-only) | Job APIs are limited to approved Talent Solutions partners; the site requires login and the User Agreement prohibits automated access. `linkedin.com` is on CIP's policy block list for URL fetching. | LinkedIn job-alert e-mails (IMAP / `.eml`), pasted text. The LinkedIn profile link is stored only; use LinkedIn's "Save to PDF" export as a document. |
+| **LinkedIn Jobs** | No (partner-only) | Job APIs are limited to approved Talent Solutions partners; the User Agreement prohibits automated access. `linkedin.com` is on CIP's policy block list for URL import. | LinkedIn job-alert e-mails (IMAP / `.eml`), pasted text. Optional **experimental search** (§ 5.2b). The LinkedIn profile link is stored only; use LinkedIn's "Save to PDF" export as a document. |
 
 ## 5.2 Implemented, documented sources
 
@@ -34,7 +34,27 @@ Added at the owner's request for low-volume testing. They are **not** official i
 
 Guard rails (`src/server/integrations/scrape.ts`): robots.txt is checked before every page; at least 5 s between requests to the same host; no login, no cookies; a CAPTCHA, browser-check or 401/403 page **stops the run** with a non-retryable error, which pauses the source (nothing is bypassed). Defaults: up to 3 queries, 1 listing page each, plus the full offer page for at most 15 offers not seen before; one run per day. The page structures are undocumented and can change at any time: a run that parses nothing reports a warning. Not tested against the live sites from the development environment (no access); tested on saved pages (`tests/fixtures/html`, trimmed). No Fluff Jobs listings may show only part of long sections ("pokaż wszystko") in server-rendered HTML.
 
-## 5.2b Pracuj.pl browser import (recommended for Pracuj.pl)
+## 5.2b LinkedIn search through JobSpy (opt-in, experimental)
+
+Added at the owner's request: LinkedIn offers matched to the profile, using the best-rated open-source solution.
+
+**Choice (GitHub, 22 December 2026).** [JobSpy](https://github.com/speedyapply/JobSpy): about 5,100 stars, MIT, release 1.5.0 from November 2026, no LinkedIn account needed. Rejected: `PaulMcInnis/JobFunnel` (2,200 stars, archived), `spinlud/py-linkedin-jobs-scraper` (500 stars, maintained, but drives a full Chrome browser) and AI "job matching" bots (few stars; CIP already scores offers itself).
+
+**How it works.** `adapters/linkedin.ts` starts `scripts/jobspy/linkedin_search.py` (JSON in, JSON out), which uses JobSpy to search the pages LinkedIn shows without signing in. Search phrases come from desired roles and active career paths (`useDiscoveryQueries`), plus any `queries`. Only offers not seen before are opened, and only offers with a full description are ingested; the usual classification and scoring against the profile follow. Offers above `maxDetailsPerRun` wait for the next run.
+
+**Limits and risk.** LinkedIn's User Agreement and robots.txt prohibit automated access. JobSpy does not check robots.txt and sends a browser User-Agent, so unlike § 5.2a this source does **not** honour robots.txt; the form says so and requires the risk checkbox. No account, cookies or proxies are used, so the owner's LinkedIn account is not involved; the IP address can be rate-limited. At least 5 s between requests; HTTP 403/429/999 or a sign-in redirect stops the run, keeping what was already read. JobSpy's own description fetching has no pause and continues after a block (its open issue of 19 December 2026), so the script opens the offers itself. A default run takes several minutes.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `locations` | `["Poland"]` | Up to 3 places: country, region or city |
+| `distanceMiles` | – | Radius around a city |
+| `maxDaysOld` | 7 | Age of offers |
+| `maxQueries` / `resultsPerQuery` | 4 / 20 | Phrases per run / results per phrase and place |
+| `maxDetailsPerRun` | 30 | New offers opened per run |
+
+JobSpy is pinned in `scripts/jobspy/requirements.in`; to upgrade, change the version and run `uv pip compile requirements.in --python-version 3.11 --generate-hashes -o requirements.txt` there. The script calls JobSpy's internal `_fetch_details`, so check it after an upgrade.
+
+## 5.2c Pracuj.pl browser import (recommended for Pracuj.pl)
 
 A bookmark ("Dodaj do CIP", on the Sources page) that the user clicks on a Pracuj.pl page they have open. It reads only that page, so nothing is crawled and no protection is involved.
 

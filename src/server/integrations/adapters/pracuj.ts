@@ -12,7 +12,7 @@
  */
 import { z } from "zod";
 import { htmlToText } from "@/server/domain/text";
-import type { NormalizedJob } from "@/server/domain/types";
+import { FULL_TEXT_MIN_CHARS, type NormalizedJob } from "@/server/domain/types";
 import type { JobSourceAdapter } from "../types";
 import { SourceError } from "../types";
 import { baseJob, inferContractTypes, inferWorkModel, parseSalaryText, safeDate } from "../normalize";
@@ -76,7 +76,8 @@ export function searchPostings(data: PracujPageData): NormalizedJob[] {
       const desc = [g.aiSummary, g.aboutProjectShortDescription, g.jobDescription, technologies && `Technologie: ${technologies}`]
         .filter(Boolean)
         .map((part) => htmlToText(String(part)))
-        .join("\n\n");
+        .join("\n\n")
+        .slice(0, FULL_TEXT_MIN_CHARS - 1); // a summary must never pass for the full ad text
       out.set(String(o.partitionId), baseJob({
         externalId: String(o.partitionId),
         sourceType: "pracuj",

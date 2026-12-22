@@ -40,10 +40,11 @@ export default async function DashboardPage() {
           <ul className="ml-4 list-disc">{setup.map((s) => <li key={s.href}><Link className="underline" href={s.href}>{s.label}</Link></li>)}</ul>
         </Alert>
       )}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
         <Stat label={pl ? "Nowe (7 dni)" : "New (7 days)"} value={d.newLast7Days} />
         <Stat label={t.columns.pending_review} value={sc.pending_review ?? 0} />
         <Stat label={t.columns.accepted} value={sc.accepted ?? 0} />
+        <Stat label={t.columns.applied} value={sc.applied ?? 0} />
         <Stat label={t.nav.questions} value={open} />
         <Stat label={pl ? "Koszt AI (miesiąc)" : "AI cost (month)"} value={`$${spend.toFixed(2)}`} />
       </div>

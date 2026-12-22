@@ -3,13 +3,13 @@
  * provider replaced by a deterministic test double (no network, no cost).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, schema, closeDb } from "@/server/infrastructure/db/client";
 import { stopQueue } from "@/server/infrastructure/queue";
 import { setAiProvider } from "@/server/ai/gateway";
 import { createUser } from "@/server/application/user-service";
 import { analyzeProfile, getProfile, importDocument } from "@/server/application/profile-service";
-import { ingestPostings, listBoard, moveJob, markMissingPostings } from "@/server/application/job-service";
+import { ingestPostings, listBoard, moveJob, markMissingPostings, updateJobDescription } from "@/server/application/job-service";
 import { analyzeJob } from "@/server/application/matching-service";
 import { answerQuestion, listQuestions } from "@/server/application/question-service";
 import { exportVersion, renderVersion, setChangeStatus, tailorForJob } from "@/server/application/cv-service";
@@ -164,7 +164,37 @@ describe("MVP flow", () => {
     expect((await ingestPostings(userId, null, [snippet])).changedJobIds).toEqual([]);
     const job = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) });
     expect(job?.descriptionText).toBe(full.descriptionText);
+
+    // Applied while only the summary was saved: the full text is still accepted, without re-analysis
+    await db().update(schema.jobs).set({ status: "applied", descriptionText: snippet.descriptionText }).where(eq(schema.jobs.id, jobId));
+    await db().update(schema.jobPostings).set({ raw: { snippetOnly: true } }).where(eq(schema.jobPostings.jobId, jobId));
+    expect((await ingestPostings(userId, null, [full])).changedJobIds).toEqual([]);
+    expect((await db().query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) }))?.descriptionText).toBe(full.descriptionText);
     await db().delete(schema.jobs).where(eq(schema.jobs.id, jobId));
+  });
+
+  it("applied column keeps the full offer text and the CV that was sent", async () => {
+    await moveJob(userId, jobId, { status: "applied" });
+    const applied = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) });
+    expect(applied!.status).toBe("applied");
+    expect(applied!.appliedAt).toBeInstanceOf(Date);
+    const [cv] = await db().select({ id: schema.cvVersions.id }).from(schema.cvVersions).where(eq(schema.cvVersions.jobId, jobId));
+    expect(applied!.appliedCvVersionId).toBe(cv.id);
+    expect((await listBoard(userId)).find((j) => j.id === jobId)?.appliedAt).toBeTruthy();
+
+    // A snippet-only offer: a full-text fetch is queued, later syncs don't overwrite it, pasted text is kept without AI cost
+    const snippet = baseJob({ externalId: "snip-1", sourceType: "jooble", title: "Delivery Lead", companyName: "Acme", url: "https://example.com/o/1", descriptionText: "Short snippet." });
+    const { newJobIds: [id] } = await ingestPostings(userId, null, [snippet]);
+    await moveJob(userId, id, { status: "applied" });
+    const q = await db().execute(sql`select count(*)::int as n from pgboss.job where name = 'job.full-text' and data->>'jobId' = ${id}`);
+    expect(Number((q.rows[0] as { n: number }).n)).toBe(1);
+    await ingestPostings(userId, null, [{ ...snippet, descriptionText: "Rewritten ad text. ".repeat(50) }]);
+    expect((await db().query.jobs.findFirst({ where: eq(schema.jobs.id, id) }))!.descriptionText).toBe("Short snippet.");
+    const before = (await db().query.jobs.findFirst({ where: eq(schema.jobs.id, id) }))!.analysisStatus;
+    await updateJobDescription(userId, id, "Full ad text as sent. ".repeat(100));
+    const after = await db().query.jobs.findFirst({ where: eq(schema.jobs.id, id) });
+    expect(after!.descriptionText).toContain("Full ad text as sent.");
+    expect(after!.analysisStatus).toBe(before);
   });
 
   it("records a failed sync with a clear error and backoff", async () => {

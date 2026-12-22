@@ -27,7 +27,7 @@ user's behalf.
 | FR-11 | Analysis | AI analysis of every offer: must/nice requirements, technical, business, industry, seniority, responsibility, growth, transferable skills, salary, location, work model, contract, languages | ✅ |
 | FR-12 | Scoring | Transparent 0–100 scores: Technical, Experience, Seniority, Business & Industry, Employment Preferences, Overall + Assessment Confidence | ✅ |
 | FR-13 | Scoring | Missing information is never scored as missing competence; over-qualification / career-regression flags | ✅ |
-| FR-14 | Kanban | Columns NEW → PENDING REVIEW → ACCEPTED / REJECTED, drag & drop, rich cards | ✅ |
+| FR-14 | Kanban | Columns NEW → PENDING REVIEW → ACCEPTED → APPLIED / REJECTED, drag & drop, rich cards. APPLIED freezes the full ad text and records the CV version sent | ✅ |
 | FR-15 | Kanban | Accept triggers CV tailoring; reject captures a reason used for learning | ✅ |
 | FR-16 | Gap analysis | Six categories (Fully, Partially, Transferable, Missing in CV, Confirmation Required, Actual Gap) with evidence | ✅ |
 | FR-17 | Gap analysis | Targeted follow-up questions; confirm / reject / refine; never re-ask answered questions unless materially different | ✅ |
@@ -61,7 +61,7 @@ user's behalf.
 ## 1.4 Explicit non-goals (MVP)
 
 * Automatic job applications (forbidden by requirement).
-* Scraping of portals whose terms prohibit automated access (Pracuj.pl, LinkedIn, etc.).
+* Scraping of portals whose terms prohibit automated access, other than the opt-in experimental sources the owner asked for (Pracuj.pl, No Fluff Jobs, LinkedIn; see docs/05 § 5.2a and § 5.2b).
 * Billing, subscriptions, multi-tenant admin.
 * Pixel-perfect reproduction of arbitrary original CV layouts (see §8 of the architecture doc).
 
