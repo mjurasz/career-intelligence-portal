@@ -20,7 +20,7 @@ const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, strin
   rss: { config: { feeds: [{ url: "https://example.com/jobs.rss", companyName: "Company" }] } },
   pracuj: { config: { site: "it.pracuj.pl", location: "warszawa", radiusKm: "30", queries: ["product manager"], useDiscoveryQueries: false, searchUrls: [], maxQueries: 3, maxPagesPerQuery: 1, fetchDetails: true, maxDetailsPerRun: 15 } },
   nofluffjobs: { config: { queries: ["product manager"], useDiscoveryQueries: false, searchUrls: [], maxQueries: 3, fetchDetails: true, maxDetailsPerRun: 15 } },
-  linkedin: { config: { queries: [], useDiscoveryQueries: true, locations: ["Poland"], maxDaysOld: 14, maxQueries: 6, resultsPerQuery: 30, maxDetailsPerRun: 50 } },
+  linkedin: { config: { queries: [], useDiscoveryQueries: true, locations: ["Poland"], maxDaysOld: 14, maxQueries: 4, resultsPerQuery: 30, maxDetailsPerRun: 30 } },
   imap_alerts: { config: { host: "imap.gmail.com", port: 993, secure: true, mailbox: "INBOX", sinceDays: 7 }, secrets: { user: "", password: "" } },
 };
 

@@ -42,15 +42,15 @@ Added at the owner's request: LinkedIn offers matched to the profile, using the 
 
 **How it works.** `adapters/linkedin.ts` starts `scripts/jobspy/linkedin_search.py` (JSON in, JSON out), which uses JobSpy to search the pages LinkedIn shows without signing in. Search phrases come from desired roles and active career paths (`useDiscoveryQueries`), plus any `queries`. Only offers not seen before are opened, and only offers with a full description are ingested; the usual classification and scoring against the profile follow. Offers above `maxDetailsPerRun` wait for the next run.
 
-**Limits and risk.** LinkedIn's User Agreement and robots.txt prohibit automated access. JobSpy does not check robots.txt and sends a browser User-Agent, so unlike § 5.2a this source does **not** honour robots.txt; the form says so and requires the risk checkbox. No account, cookies or proxies are used, so the owner's LinkedIn account is not involved; the IP address can be rate-limited. At least 5 s between requests; HTTP 403/429/999 or a sign-in redirect stops the run, keeping what was already read; only a 429 during the search is followed by a 90 s pause and then by reading the offers already found (a second block ends the run). A run stops by itself after about 11 minutes. JobSpy's own description fetching has no pause and continues after a block (its open issue of 19 December 2026), so the script opens the offers itself. A default run takes up to about 8 minutes. Changed defaults apply to newly added sources; an existing source keeps its saved settings.
+**Limits and risk.** LinkedIn's User Agreement and robots.txt prohibit automated access. JobSpy does not check robots.txt and sends a browser User-Agent, so unlike § 5.2a this source does **not** honour robots.txt; the form says so and requires the risk checkbox. No account, cookies or proxies are used, so the owner's LinkedIn account is not involved; the IP address can be rate-limited. 15 s between result pages and at least 5 s between offers: on 22 December 2026 a run at 5–6 s got a 429 on the 5th result page, while 12 pages at 15 s did not (one run each). HTTP 403/429/999 or a sign-in redirect stops the run, keeping what was already read; only a 429 during the search is followed by a 90 s pause and then by reading the offers already found (a second block ends the run). A run stops by itself after about 11 minutes. JobSpy's own description fetching has no pause and continues after a block (its open issue of 19 December 2026), so the script opens the offers itself. A default run takes up to about 8 minutes. Changed defaults apply to newly added sources; an existing source keeps its saved settings.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `locations` | `["Poland"]` | Up to 3 places: country, region or city |
 | `distanceMiles` | – | Radius around a city |
 | `maxDaysOld` | 14 | Age of offers |
-| `maxQueries` / `resultsPerQuery` | 6 / 30 | Phrases per run / results per phrase and place |
-| `maxDetailsPerRun` | 50 | New offers opened per run |
+| `maxQueries` / `resultsPerQuery` | 4 / 30 | Phrases per run / results per phrase and place |
+| `maxDetailsPerRun` | 30 | New offers opened per run |
 
 JobSpy is pinned in `scripts/jobspy/requirements.in`; to upgrade, change the version and run `uv pip compile requirements.in --python-version 3.11 --generate-hashes -o requirements.txt` there. The script calls JobSpy's internal `_fetch_details`, so check it after an upgrade.
 

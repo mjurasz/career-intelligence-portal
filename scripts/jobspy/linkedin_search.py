@@ -28,20 +28,21 @@ def main() -> None:
     started = time.monotonic()
     max_seconds = float(request["maxSeconds"])
     interval = max(0.0, float(request["minIntervalSeconds"]))
+    search_interval = max(interval, float(request["searchIntervalSeconds"]))
     known = set(request["knownIds"])
     found: dict[str, object] = {}
     warnings: list[str] = []
     error: str | None = None
     skipped_known = 0
     scraper = LinkedIn()
-    scraper.delay = (interval, interval * 1.4)  # between result pages
+    scraper.delay = (search_interval, search_interval * 1.1)  # between result pages
 
     for index, search in enumerate(request["searches"]):
         if index:
             # Keep at least half of the time for reading the offers.
             if time.monotonic() - started > max_seconds / 2:
                 break
-            time.sleep(interval)
+            time.sleep(search_interval)
         scraper.error = None
         posts = scraper.scrape(
             ScraperInput(
