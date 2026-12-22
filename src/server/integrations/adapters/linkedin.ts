@@ -27,11 +27,11 @@ const Config = z.object({
   locations: z.array(z.string().min(1)).min(1).max(3).default(["Poland"]),
   /** Search radius around a city, in miles (LinkedIn's unit). */
   distanceMiles: z.number().int().min(0).max(100).nullable().default(null),
-  maxDaysOld: z.number().int().min(1).max(30).default(7),
-  maxQueries: z.number().int().min(1).max(6).default(4),
-  resultsPerQuery: z.number().int().min(1).max(30).default(20),
+  maxDaysOld: z.number().int().min(1).max(30).default(14),
+  maxQueries: z.number().int().min(1).max(6).default(6),
+  resultsPerQuery: z.number().int().min(1).max(30).default(30),
   /** New offers opened per run; the rest are picked up by the next run. */
-  maxDetailsPerRun: z.number().int().min(1).max(50).default(30),
+  maxDetailsPerRun: z.number().int().min(1).max(50).default(50),
 });
 type Config = z.infer<typeof Config>;
 
@@ -42,6 +42,10 @@ export interface JobSpyRequest {
   maxDetails: number;
   knownIds: string[];
   minIntervalSeconds: number;
+  /** Pause after a rate limit during the search, before the offers already found are read. */
+  rateLimitPauseSeconds: number;
+  /** Time budget; the script returns what it has when it is used up. */
+  maxSeconds: number;
 }
 
 const JobSpyJob = z.object({
@@ -112,7 +116,9 @@ export function mapJobSpyJob(j: z.infer<typeof JobSpyJob>): NormalizedJob {
   });
 }
 
-const RUN_TIMEOUT_MS = 12 * 60_000; // below the 15 min expiry of the source.sync queue
+const RUN_TIMEOUT_MS = 13 * 60_000; // below the 15 min expiry of the source.sync queue
+const MAX_SECONDS = 11 * 60;
+const RATE_LIMIT_PAUSE_SECONDS = 90; // LinkedIn's limit usually clears within about a minute
 
 /** Runs the JobSpy script. `script` is replaceable in tests. */
 export function runJobSpy(request: JobSpyRequest, python = env().JOBSPY_PYTHON, script = path.join(process.cwd(), "scripts/jobspy/linkedin_search.py")): Promise<JobSpyResponse> {
@@ -167,8 +173,10 @@ export function createLinkedinAdapter(run: (r: JobSpyRequest) => Promise<JobSpyR
         maxDetails: cfg.maxDetailsPerRun,
         knownIds: [...(ctx.knownExternalIds ?? [])],
         minIntervalSeconds: scrapeMinIntervalMs() / 1000,
+        rateLimitPauseSeconds: RATE_LIMIT_PAUSE_SECONDS,
+        maxSeconds: MAX_SECONDS,
       });
-      const problem = r.error && (r.blocked ? `LinkedIn is limiting requests (${r.error}). CIP stopped; try again in a few hours.` : `LinkedIn search failed: ${r.error}`);
+      const problem = r.error && (r.blocked ? `LinkedIn is limiting requests (${r.error}). The search was cut short; try again in a few hours.` : `LinkedIn search failed: ${r.error}`);
       // A rate limit passes on its own, so the source stays enabled.
       if (problem && !r.jobs.length) throw new SourceError(problem, true);
       const warnings = [...(problem ? [problem] : []), ...r.warnings];

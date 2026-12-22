@@ -5,7 +5,8 @@ Only the public pages LinkedIn shows without signing in are read; no account, co
 
 JobSpy's own description fetching has no pause between offers and keeps going after a block, so
 the search runs without descriptions and this script opens the new offers itself: with a pause
-before each request, and stopping at the first sign of a block.
+before each request, and stopping when LinkedIn blocks it. One exception: a rate limit (429) during
+the search ends the search, and after a longer pause the offers already found are still read.
 """
 
 from __future__ import annotations
@@ -18,11 +19,14 @@ import time
 from jobspy.linkedin import LinkedIn
 from jobspy.model import DescriptionFormat, ScraperInput
 
+RATE_LIMIT = re.compile(r"status code 429")
 BLOCK = re.compile(r"status code (403|429|999)|authwall|checkpoint|/login|/uas/|blocked", re.I)
 
 
 def main() -> None:
     request = json.load(sys.stdin)
+    started = time.monotonic()
+    max_seconds = float(request["maxSeconds"])
     interval = max(0.0, float(request["minIntervalSeconds"]))
     known = set(request["knownIds"])
     found: dict[str, object] = {}
@@ -34,6 +38,9 @@ def main() -> None:
 
     for index, search in enumerate(request["searches"]):
         if index:
+            # Keep at least half of the time for reading the offers.
+            if time.monotonic() - started > max_seconds / 2:
+                break
             time.sleep(interval)
         scraper.error = None
         posts = scraper.scrape(
@@ -59,9 +66,15 @@ def main() -> None:
             break
 
     jobs = []
-    # After a failed search nothing more is requested; the offers wait for the next run.
-    pending = [] if error else list(found.items())[: request["maxDetails"]]
+    pending = list(found.items())[: request["maxDetails"]]
+    if error and pending:
+        if RATE_LIMIT.search(error):
+            time.sleep(float(request["rateLimitPauseSeconds"]))
+        else:  # nothing more is requested; the offers wait for the next run
+            pending = []
     for job_id, post in pending:
+        if time.monotonic() - started > max_seconds:
+            break
         time.sleep(interval)
         scraper.warnings.clear()
         details = scraper._fetch_details(job_id)
