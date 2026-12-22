@@ -14,7 +14,7 @@ import { analyzeJob } from "@/server/application/matching-service";
 import { answerQuestion, listQuestions } from "@/server/application/question-service";
 import { exportVersion, renderVersion, setChangeStatus, tailorForJob } from "@/server/application/cv-service";
 import { savePreferences, getPreferences, getLearnedPreferences } from "@/server/application/preference-service";
-import { createSource, enqueueDueSources, requestRunAll, runSync, setAutoAnalyze, setAutoSync, syncStatus } from "@/server/application/source-service";
+import { closeInterruptedSyncs, createSource, enqueueDueSources, requestRunAll, runSync, setAutoAnalyze, setAutoSync, syncStatus } from "@/server/application/source-service";
 import { dashboard } from "@/server/application/insights-service";
 import { deleteAllData, exportAllData } from "@/server/application/privacy-service";
 import { greenhouseAdapter } from "@/server/integrations/adapters/greenhouse";
@@ -230,6 +230,20 @@ describe("MVP flow", () => {
     await setAutoSync(userId, true);
     expect(await enqueueDueSources()).toBeGreaterThanOrEqual(1);
     await setAutoSync(userId, false);
+  });
+
+  it("closes syncs interrupted by a worker restart and never queues a source twice", async () => {
+    expect((await requestRunAll(userId)).queued).toBe(0); // still queued from the previous test
+    await db().execute(sql`update pgboss.job set state = 'active', started_on = now() where name = 'source.sync' and state = 'created'`);
+    const src = (await db().select().from(schema.jobSources).where(eq(schema.jobSources.userId, userId)))[0];
+    const [run] = await db().insert(schema.syncRuns).values({ userId, sourceId: src.id, trigger: "manual" }).returning();
+    expect((await syncStatus(userId)).current?.name).toBe(src.name);
+    expect(await closeInterruptedSyncs()).toBe(1);
+    expect(await syncStatus(userId)).toMatchObject({ active: 0, current: null });
+    expect((await db().query.syncRuns.findFirst({ where: eq(schema.syncRuns.id, run.id) }))?.errors[0].message).toMatch(/Interrupted/);
+    // A run left behind long ago does not keep the button busy either
+    await db().insert(schema.syncRuns).values({ userId, sourceId: src.id, trigger: "manual", startedAt: new Date(Date.now() - 3600_000) });
+    expect((await syncStatus(userId)).active).toBe(0);
   });
 
   it("AI analysis starts only on request unless automatic analysis is turned on", async () => {

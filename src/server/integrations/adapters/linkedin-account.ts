@@ -134,6 +134,7 @@ export function createLinkedinAccountAdapter(deps: Partial<Deps> = {}): JobSourc
     scheduled: true,
     usesSearchQueries: true,
     experimental: true,
+    slow: true,
     async fetch(ctx) {
       const cfg = ctx.config;
       const queries = [...new Set([...cfg.queries, ...(cfg.useDiscoveryQueries ? ctx.queries : [])].map((q) => q.trim()).filter(Boolean))].slice(0, cfg.maxQueries);
@@ -170,6 +171,7 @@ export function createLinkedinAccountAdapter(deps: Partial<Deps> = {}): JobSourc
       try {
         let locationInKeywords = false;
         for (const q of queries) {
+          if (Date.now() - started > MAX_MS / 2) break; // keep time for reading the offers
           const search = () => step(`Search "${q}"`, "search_results", () => mcp.searchJobs({
             keywords: locationInKeywords ? `${q} in ${cfg.location}` : q,
             location: cfg.location && !locationInKeywords ? cfg.location : undefined,

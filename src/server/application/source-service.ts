@@ -1,8 +1,8 @@
 /** Job source configuration, synchronisation runs and scheduling. */
-import { and, desc, eq, getTableColumns as getTableColumnsOf, lte, or, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns as getTableColumnsOf, gt, inArray, lte, or, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/server/infrastructure/db/client";
 import { decryptJson, encryptJson } from "@/server/infrastructure/crypto";
-import { enqueue, QUEUES } from "@/server/infrastructure/queue";
+import { boss, enqueue, QUEUES } from "@/server/infrastructure/queue";
 import { errorMessage, recordEvent } from "@/server/infrastructure/logger";
 import { env } from "@/server/config/env";
 import { getAdapter, ADAPTERS } from "@/server/integrations/registry";
@@ -72,28 +72,62 @@ export async function listRuns(userId: string, sourceId?: string, limit = 50) {
 export async function requestRun(userId: string, sourceId: string, trigger: "manual" | "schedule" = "manual") {
   const src = await db().query.jobSources.findFirst({ where: and(eq(schema.jobSources.userId, userId), eq(schema.jobSources.id, sourceId)) });
   if (!src) throw new Error("Source not found");
+  if ((await pendingSyncs(userId)).includes(sourceId)) return;
   await enqueue(QUEUES.sourceSync, { userId, sourceId, trigger }, { singletonKey: `sync:${sourceId}` });
 }
 
-/** "Fetch new offers": queues every enabled source of the user (manual trigger). */
-export async function requestRunAll(userId: string) {
-  const sources = await db().select({ id: schema.jobSources.id }).from(schema.jobSources).where(and(eq(schema.jobSources.userId, userId), eq(schema.jobSources.enabled, true)));
-  for (const s of sources) await enqueue(QUEUES.sourceSync, { userId, sourceId: s.id, trigger: "manual" }, { singletonKey: `sync:${s.id}` });
-  return { queued: sources.length };
+/** A run or an active queue job older than this was interrupted (the queue ends a sync after 15 min). */
+const STALE_AFTER_MINUTES = 20;
+
+/** Source ids of this user's syncs that are queued or being processed, one entry per queue job. */
+async function pendingSyncs(userId: string): Promise<string[]> {
+  try {
+    const r = await db().execute(sql`select data->>'sourceId' as id from pgboss.job where name = ${QUEUES.sourceSync} and data->>'userId' = ${userId}
+      and (state in ('created', 'retry') or (state = 'active' and started_on > now() - make_interval(mins => ${STALE_AFTER_MINUTES})))`);
+    return (r.rows as { id: string }[]).map((x) => x.id);
+  } catch {
+    return []; // queue schema not created yet (no job was ever enqueued)
+  }
 }
 
-/** Number of source syncs of this user that are queued or running (for the "in progress" state). */
+/**
+ * "Fetch new offers": queues every enabled source of the user that is not queued already (manual
+ * trigger). Sources are processed one at a time, so the ones with long pauses go last.
+ */
+export async function requestRunAll(userId: string) {
+  const sources = await db().select({ id: schema.jobSources.id, type: schema.jobSources.type }).from(schema.jobSources).where(and(eq(schema.jobSources.userId, userId), eq(schema.jobSources.enabled, true)));
+  const pending = await pendingSyncs(userId);
+  const slow = (type: string) => Number(ADAPTERS[type]?.slow ?? false);
+  const due = sources.filter((s) => !pending.includes(s.id)).sort((a, b) => slow(a.type) - slow(b.type));
+  for (const s of due) await enqueue(QUEUES.sourceSync, { userId, sourceId: s.id, trigger: "manual" }, { singletonKey: `sync:${s.id}` });
+  return { queued: due.length };
+}
+
+/** Source syncs of this user that are queued or running, and which one is running now. */
 export async function syncStatus(userId: string) {
-  let queued = 0;
-  try {
-    const r = await db().execute(sql`select count(*)::int as n from pgboss.job where name = ${QUEUES.sourceSync} and state in ('created', 'retry', 'active') and data->>'userId' = ${userId}`);
-    queued = Number((r.rows[0] as { n: number } | undefined)?.n ?? 0);
-  } catch {
-    queued = 0; // queue schema not created yet (no job was ever enqueued)
-  }
-  const [{ running }] = await db().select({ running: sql<number>`count(*)::int` }).from(schema.syncRuns).where(and(eq(schema.syncRuns.userId, userId), eq(schema.syncRuns.status, "running")));
+  const queued = (await pendingSyncs(userId)).length;
+  const running = await db()
+    .select({ name: schema.jobSources.name, startedAt: schema.syncRuns.startedAt })
+    .from(schema.syncRuns)
+    .innerJoin(schema.jobSources, eq(schema.jobSources.id, schema.syncRuns.sourceId))
+    .where(and(eq(schema.syncRuns.userId, userId), eq(schema.syncRuns.status, "running"), gt(schema.syncRuns.startedAt, new Date(Date.now() - STALE_AFTER_MINUTES * 60_000))))
+    .orderBy(desc(schema.syncRuns.startedAt));
   const settings = await db().query.userSettings.findFirst({ where: eq(schema.userSettings.userId, userId) });
-  return { active: Math.max(queued, running), autoSync: settings?.autoSync ?? false, autoAnalyze: settings?.autoAnalyze ?? false };
+  return { active: Math.max(queued, running.length), current: running[0] ? { name: running[0].name, startedAt: running[0].startedAt.toISOString() } : null, autoSync: settings?.autoSync ?? false, autoAnalyze: settings?.autoAnalyze ?? false };
+}
+
+/**
+ * Called when the worker starts: syncs it was processing when it stopped (rebuild, restart, crash)
+ * can never finish. They are closed, not repeated – fetching starts only when the user asks.
+ */
+export async function closeInterruptedSyncs() {
+  const r = await db().execute(sql`select id from pgboss.job where name = ${QUEUES.sourceSync} and state = 'active'`);
+  const ids = (r.rows as { id: string }[]).map((x) => x.id);
+  if (ids.length) await (await boss()).cancel(QUEUES.sourceSync, ids);
+  const message = "Interrupted: the worker was restarted during this fetch. Fetch again.";
+  const closed = await db().update(schema.syncRuns).set({ status: "failed", finishedAt: new Date(), errors: [{ message, retryable: true }] }).where(eq(schema.syncRuns.status, "running")).returning({ sourceId: schema.syncRuns.sourceId });
+  if (closed.length) await db().update(schema.jobSources).set({ lastStatus: "failed", lastError: message }).where(inArray(schema.jobSources.id, closed.map((c) => c.sourceId)));
+  return closed.length;
 }
 
 export async function setAutoAnalyze(userId: string, autoAnalyze: boolean) {
