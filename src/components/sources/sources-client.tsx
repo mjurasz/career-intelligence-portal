@@ -9,11 +9,13 @@ import { PracujBrowserImport, type PracujLink } from "./pracuj-browser-import";
 
 interface Source { id: string; type: string; name: string; enabled: boolean; config: Record<string, unknown>; hasSecrets: boolean; intervalMinutes: number; nextRunAt: string | null; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; consecutiveFailures: number }
 interface Run { id: string; sourceId: string; trigger: string; status: string; startedAt: string; finishedAt: string | null; fetched: number; created: number; updated: number; duplicates: number; expired: number; errors: { message: string; pageText?: string }[] }
-interface Adapter { type: string; displayName: string; description: string; compliance: string; requiresSecrets: boolean; defaultIntervalMinutes: number; experimental?: boolean }
+interface Adapter { type: string; displayName: string; description: string; compliance: string; scheduled: boolean; requiresSecrets: boolean; defaultIntervalMinutes: number; experimental?: boolean }
 interface Portal { portal: string; officialApi: boolean; method: string; note: string }
 
 const EXAMPLES: Record<string, { config: unknown; secrets?: Record<string, string> }> = {
   jooble: { config: { apiHost: "pl.jooble.org", location: "Polska", queries: ["kierownik projektu IT"], useDiscoveryQueries: true, maxQueries: 6, maxPagesPerQuery: 1 }, secrets: { apiKey: "" } },
+  thejobsapi_sample: { config: { title: "engineer", limit: 10 } },
+  thejobsapi: { config: { title: "engineer", limit: 10 }, secrets: { apiKey: "" } },
   adzuna: { config: { country: "pl", queries: ["product manager"], useDiscoveryQueries: true, maxDaysOld: 7 }, secrets: { appId: "", appKey: "" } },
   greenhouse: { config: { boards: [{ token: "companytoken", companyName: "Company" }], locationFilter: ["Poland", "Remote"] } },
   lever: { config: { sites: [{ site: "companysite", companyName: "Company", region: "eu" }] } },
@@ -113,7 +115,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
               <Card key={s.id}>
                 <CardHeader
                   title={<span className="flex items-center gap-2">{s.name} {a?.experimental && <Badge tone="violet">{pl ? "eksperymentalne" : "experimental"}</Badge>} {!s.enabled && <Badge tone="amber">{pl ? "wstrzymane" : "paused"}</Badge>}</span>}
-                  description={data.autoSync ? `${a?.displayName ?? s.type} · ${pl ? "co" : "every"} ${s.intervalMinutes} min` : `${a?.displayName ?? s.type} · ${pl ? "ręcznie" : "manual"}`}
+                  description={data.autoSync && a?.scheduled ? `${a?.displayName ?? s.type} · ${pl ? "co" : "every"} ${s.intervalMinutes} min` : `${a?.displayName ?? s.type} · ${pl ? "ręcznie" : "manual"}`}
                   actions={
                     <div className="flex gap-1">
                       <Button size="icon" variant="ghost" aria-label={t.common.run} title={t.common.run} disabled={busy} onClick={() => call(`/api/v1/sources/${s.id}/run`, { json: {} })}><RefreshCw className="h-4 w-4" /></Button>
@@ -123,7 +125,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
                   }
                 />
                 <CardBody className="space-y-2 text-sm">
-                  <p className="text-xs text-muted-foreground">{pl ? "Ostatnio" : "Last run"}: {formatDateTime(s.lastRunAt, locale)} · {pl ? "następnie" : "next"}: {s.enabled && data.autoSync ? formatDateTime(s.nextRunAt, locale) : "—"}</p>
+                  <p className="text-xs text-muted-foreground">{pl ? "Ostatnio" : "Last run"}: {formatDateTime(s.lastRunAt, locale)} · {pl ? "następnie" : "next"}: {s.enabled && data.autoSync && a?.scheduled ? formatDateTime(s.nextRunAt, locale) : "—"}</p>
                   {s.lastError && <Alert tone="error">{s.lastError}{s.consecutiveFailures > 0 ? ` (${s.consecutiveFailures}×)` : ""}{s.type === "pracuj" && <> {pl ? "Zamiast tego użyj importu z przeglądarki na górze tej strony." : "Use the browser import at the top of this page instead."}</>}</Alert>}
                   {pageText && (
                     <details className="text-xs">
@@ -177,7 +179,7 @@ export function SourcesClient({ t, locale, data }: { t: Dict; locale: string; da
             )}
             <div className="grid grid-cols-[1fr_160px] gap-3">
               <Field label={pl ? "Nazwa" : "Name"}><Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
-              <Field label={pl ? "Interwał (min)" : "Interval (min)"}><Input type="number" min={30} max={10080} value={editing.interval} onChange={(e) => setEditing({ ...editing, interval: Number(e.target.value) })} /></Field>
+              {adapterOf(editing.type)?.scheduled && <Field label={pl ? "Interwał (min)" : "Interval (min)"}><Input type="number" min={30} max={10080} value={editing.interval} onChange={(e) => setEditing({ ...editing, interval: Number(e.target.value) })} /></Field>}
             </div>
             <Field label={pl ? "Konfiguracja (JSON)" : "Configuration (JSON)"}><Textarea rows={8} className="font-mono text-xs" value={editing.config} onChange={(e) => setEditing({ ...editing, config: e.target.value })} /></Field>
             {adapterOf(editing.type)?.requiresSecrets && (

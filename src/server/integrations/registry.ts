@@ -1,5 +1,6 @@
 /** Adapter registry – add a new source by implementing JobSourceAdapter and listing it here. */
 import type { JobSourceAdapter } from "./types";
+import { theJobsApiAccount, theJobsApiSample } from "./adapters/thejobsapi";
 import { adzunaAdapter } from "./adapters/adzuna";
 import { joobleAdapter } from "./adapters/jooble";
 import { greenhouseAdapter } from "./adapters/greenhouse";
@@ -13,6 +14,8 @@ import { linkedinAccountAdapter } from "./adapters/linkedin-account";
 
 export const ADAPTERS: Record<string, JobSourceAdapter<any, any>> = {
   [joobleAdapter.type]: joobleAdapter,
+  [theJobsApiSample.type]: theJobsApiSample,
+  [theJobsApiAccount.type]: theJobsApiAccount,
   [adzunaAdapter.type]: adzunaAdapter,
   [greenhouseAdapter.type]: greenhouseAdapter,
   [leverAdapter.type]: leverAdapter,

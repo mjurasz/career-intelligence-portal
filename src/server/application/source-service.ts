@@ -73,7 +73,12 @@ export async function requestRun(userId: string, sourceId: string, trigger: "man
   const src = await db().query.jobSources.findFirst({ where: and(eq(schema.jobSources.userId, userId), eq(schema.jobSources.id, sourceId)) });
   if (!src) throw new Error("Source not found");
   if ((await pendingSyncs(userId)).includes(sourceId)) return;
-  await enqueue(QUEUES.sourceSync, { userId, sourceId, trigger }, { singletonKey: `sync:${sourceId}` });
+  const manualOnly = !getAdapter(src.type).scheduled;
+  if (manualOnly && trigger !== "manual") return;
+  await enqueue(QUEUES.sourceSync, { userId, sourceId, trigger }, {
+    singletonKey: `sync:${sourceId}`,
+    ...(manualOnly ? { retryLimit: 0 } : {}),
+  });
 }
 
 /** A run or an active queue job older than this was interrupted (the queue ends a sync after 15 min). */
@@ -91,14 +96,14 @@ async function pendingSyncs(userId: string): Promise<string[]> {
 }
 
 /**
- * "Fetch new offers": queues every enabled source of the user that is not queued already (manual
+ * "Fetch new offers": queues every enabled scheduled source of the user that is not queued already (manual
  * trigger). Sources are processed one at a time, so the ones with long pauses go last.
  */
 export async function requestRunAll(userId: string) {
   const sources = await db().select({ id: schema.jobSources.id, type: schema.jobSources.type }).from(schema.jobSources).where(and(eq(schema.jobSources.userId, userId), eq(schema.jobSources.enabled, true)));
   const pending = await pendingSyncs(userId);
   const slow = (type: string) => Number(ADAPTERS[type]?.slow ?? false);
-  const due = sources.filter((s) => !pending.includes(s.id)).sort((a, b) => slow(a.type) - slow(b.type));
+  const due = sources.filter((s) => ADAPTERS[s.type]?.scheduled && !pending.includes(s.id)).sort((a, b) => slow(a.type) - slow(b.type));
   for (const s of due) await enqueue(QUEUES.sourceSync, { userId, sourceId: s.id, trigger: "manual" }, { singletonKey: `sync:${s.id}` });
   return { queued: due.length };
 }
