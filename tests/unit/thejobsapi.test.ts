@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { theJobsApiAccount, theJobsApiSample } from "@/server/integrations/adapters/thejobsapi";
+import { formatSalary } from "@/lib/format";
+import { toMonthly } from "@/server/domain/salary";
 import { createHttpClient } from "@/server/integrations/http";
 
 const config = { title: "C++ engineer", limit: 10 };
-function setup(status = 200) {
+function setup(status = 200, salary = { min: 110000, currency: "USD", period: "YEAR", max: undefined as number | undefined }) {
   const fetchImpl = vi.fn(async (_url: RequestInfo | URL, _options?: RequestInit) => Response.json({
     sample: { size: 500 },
     jobs: [null, {
       id: 42, country: "US", title: "C++ Engineer", organization: "Example", url: "https://example.org/jobs/42",
       locations: [{ label: "Austin, TX", city: "Austin" }], description_text: "Write C++.", remote: true,
-      salary: { min: 110000, currency: "USD", period: "YEAR" },
+      salary,
     }],
   }, { status }));
   const http = createHttpClient({ userAgent: "test", minIntervalMs: 0, fetchImpl });
@@ -34,6 +36,15 @@ describe("The Jobs API", () => {
       salaryPeriod: "year", salaryCurrency: "USD", descriptionText: "Write C++.",
     });
     expect(ctx.log).toHaveBeenCalledWith("info", expect.stringContaining("500"));
+  });
+
+  it("keeps weekly ceilings distinct from monthly salary floors", async () => {
+    const { ctx } = setup(200, { min: 0, max: 900, currency: "USD", period: "WEEK" });
+    const [job] = (await theJobsApiSample.fetch(ctx)).postings;
+    expect(job).toMatchObject({ salaryMin: null, salaryMax: 900, salaryPeriod: "week" });
+    expect(formatSalary(job, "en")).toBe("up to 900 USD/wk");
+    expect(formatSalary(job, "pl")).toBe("do 900 USD/tydz.");
+    expect(toMonthly(job.salaryMax, job.salaryPeriod)).toBe(3900);
   });
 
   it("requires credentials for account searches and never redirects or retries", async () => {

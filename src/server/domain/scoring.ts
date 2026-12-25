@@ -150,7 +150,7 @@ export function preferenceChecks(job: JobContext, facts: ExtractedJobFacts, pref
     const s = facts.salary;
     const max = job.salaryMax ?? job.salaryMin ?? s?.max ?? s?.min ?? null;
     const currency = job.salaryCurrency ?? s?.currency ?? null;
-    const period = (job.salaryPeriod ?? s?.period ?? "month") as "month" | "year" | "hour" | "day";
+    const period = (job.salaryPeriod ?? s?.period ?? "month") as "month" | "year" | "hour" | "day" | "week";
     const monthly = convertCurrency(toMonthly(max, period), currency, prefs.salaryCurrency);
     if (monthly == null) checks.push({ name: "salary", score: null, note: "salary not disclosed" });
     else if (monthly >= prefs.minSalaryMonthly) checks.push({ name: "salary", score: 100, note: "meets expectation" });

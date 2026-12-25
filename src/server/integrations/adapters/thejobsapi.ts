@@ -52,7 +52,7 @@ function source(sample: boolean): JobSourceAdapter<z.infer<typeof Config>, z.inf
         }
         const job = result.data;
         const period = job.salary?.period?.toLowerCase();
-        const salaryPeriod = period === "year" || period === "month" || period === "day" || period === "hour" ? period : null;
+        const salaryPeriod = period === "year" || period === "month" || period === "week" || period === "day" || period === "hour" ? period : null;
         postings.push(baseJob({
           sourceType: "thejobsapi", externalId: String(job.id), title: job.title, url: job.url,
           companyName: job.organization ?? null, descriptionText: job.description_text ?? "",
@@ -60,7 +60,8 @@ function source(sample: boolean): JobSourceAdapter<z.infer<typeof Config>, z.inf
           locationText: job.locations?.map((l) => l.label).filter(Boolean).join("; ") || null,
           workModel: inferWorkModel(job.work_arrangement ?? (job.remote ? "remote" : null)),
           salaryPeriod, salaryCurrency: salaryPeriod ? job.salary?.currency ?? null : null,
-          salaryMin: salaryPeriod ? job.salary?.min ?? null : null, salaryMax: salaryPeriod ? job.salary?.max ?? null : null,
+          salaryMin: salaryPeriod && job.salary?.min && job.salary.min > 0 ? job.salary.min : null,
+          salaryMax: salaryPeriod && job.salary?.max && job.salary.max > 0 ? job.salary.max : null,
         }));
       }
       const pool = sample && page.data.sample ? ` (shared sample of ${page.data.sample.size})` : "";
