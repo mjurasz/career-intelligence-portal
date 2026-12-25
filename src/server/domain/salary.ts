@@ -1,11 +1,13 @@
 /** Salary normalisation helpers. */
-export type SalaryPeriod = "month" | "year" | "hour" | "day" | null | undefined;
+export type SalaryPeriod = "month" | "year" | "hour" | "day" | "week" | null | undefined;
 
 export function toMonthly(amount: number | null | undefined, period: SalaryPeriod): number | null {
   if (amount == null || !Number.isFinite(amount)) return null;
   switch (period) {
     case "year":
       return amount / 12;
+    case "week":
+      return amount * 52 / 12;
     case "hour":
       return amount * 168;
     case "day":

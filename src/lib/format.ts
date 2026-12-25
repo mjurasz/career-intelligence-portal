@@ -2,8 +2,9 @@ export function formatSalary(j: { salaryMin: number | null; salaryMax: number | 
   if (j.salaryMin == null && j.salaryMax == null) return null;
   const nf = new Intl.NumberFormat(locale === "pl" ? "pl-PL" : "en-GB", { maximumFractionDigits: 0 });
   const range = j.salaryMin != null && j.salaryMax != null && j.salaryMin !== j.salaryMax ? `${nf.format(j.salaryMin)}–${nf.format(j.salaryMax)}` : nf.format((j.salaryMax ?? j.salaryMin)!);
-  const period = j.salaryPeriod === "year" ? (locale === "pl" ? "/rok" : "/yr") : j.salaryPeriod === "hour" ? "/h" : j.salaryPeriod === "day" ? (locale === "pl" ? "/dzień" : "/day") : locale === "pl" ? "/mies." : "/mo";
-  return `${range} ${j.salaryCurrency ?? ""}${period}${j.salaryIsEstimate ? " ~" : ""}`.replace("  ", " ");
+  const prefix = j.salaryMin == null ? (locale === "pl" ? "do " : "up to ") : "";
+  const period = j.salaryPeriod === "week" ? (locale === "pl" ? "/tydz." : "/wk") : j.salaryPeriod === "year" ? (locale === "pl" ? "/rok" : "/yr") : j.salaryPeriod === "hour" ? "/h" : j.salaryPeriod === "day" ? (locale === "pl" ? "/dzień" : "/day") : locale === "pl" ? "/mies." : "/mo";
+  return `${prefix}${range} ${j.salaryCurrency ?? ""}${period}${j.salaryIsEstimate ? " ~" : ""}`.replace("  ", " ");
 }
 
 export function formatDate(d: Date | string | null | undefined, locale = "pl") {

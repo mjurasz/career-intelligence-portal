@@ -211,7 +211,7 @@ export interface NormalizedJob {
   salaryMin: number | null;
   salaryMax: number | null;
   salaryCurrency: string | null;
-  salaryPeriod: "month" | "year" | "hour" | "day" | null;
+  salaryPeriod: "month" | "year" | "hour" | "day" | "week" | null;
   salaryIsEstimate: boolean;
   descriptionText: string;
   publishedAt: Date | null;

@@ -5,7 +5,7 @@ import { ADAPTERS, PORTAL_STATUS } from "@/server/integrations/registry";
 
 export const GET = route(async (_req, { userId }) => ({
   sources: await listSources(userId),
-  adapters: Object.values(ADAPTERS).map((a) => ({ type: a.type, displayName: a.displayName, description: a.description, compliance: a.compliance, requiresSecrets: Boolean(a.secretsSchema), defaultIntervalMinutes: a.defaultIntervalMinutes, experimental: Boolean(a.experimental) })),
+  adapters: Object.values(ADAPTERS).map((a) => ({ type: a.type, displayName: a.displayName, description: a.description, compliance: a.compliance, scheduled: a.scheduled, requiresSecrets: Boolean(a.secretsSchema), defaultIntervalMinutes: a.defaultIntervalMinutes, experimental: Boolean(a.experimental) })),
   portals: PORTAL_STATUS,
 }));
 export const POST = route(async (req, { userId }) => {

@@ -15,7 +15,7 @@ export interface HttpClientOptions {
 }
 
 export interface HttpClient {
-  getJson<T = unknown>(url: string, headers?: Record<string, string>): Promise<T>;
+  getJson<T = unknown>(url: string, headers?: Record<string, string>, options?: { singleRequest?: boolean }): Promise<T>;
   getText(url: string, headers?: Record<string, string>): Promise<{ text: string; contentType: string; status: number }>;
   /** JSON POST for APIs whose search endpoint is POST-only (e.g. Jooble). */
   postJson<T = unknown>(url: string, body: unknown, headers?: Record<string, string>): Promise<T>;
@@ -32,9 +32,10 @@ export function createHttpClient(opts: HttpClientOptions): HttpClient {
   const maxBytes = opts.maxBytes ?? 5 * 1024 * 1024;
   const doFetch = opts.fetchImpl ?? fetch;
 
-  async function request(url: string, headers: Record<string, string> = {}, init: { method?: string; body?: string } = {}) {
+  async function request(url: string, headers: Record<string, string> = {}, init: { method?: string; body?: string; singleRequest?: boolean } = {}) {
     const u = new URL(url);
     if (u.protocol !== "https:" && u.protocol !== "http:") throw new SourceError("Only http(s) URLs are allowed", false);
+    const retries = init.singleRequest ? 0 : maxRetries;
     for (let attempt = 0; ; attempt++) {
       const last = lastRequestAt.get(u.host) ?? 0;
       const wait = last + minInterval - Date.now();
@@ -44,9 +45,9 @@ export function createHttpClient(opts: HttpClientOptions): HttpClient {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeout);
       try {
-        const res = await doFetch(url, { method: init.method ?? "GET", body: init.body, headers: { "User-Agent": opts.userAgent, Accept: "application/json, text/html;q=0.9, */*;q=0.5", ...headers }, signal: ctrl.signal, redirect: "follow" });
+        const res = await doFetch(url, { method: init.method ?? "GET", body: init.body, headers: { "User-Agent": opts.userAgent, Accept: "application/json, text/html;q=0.9, */*;q=0.5", ...headers }, signal: ctrl.signal, redirect: init.singleRequest ? "error" : "follow" });
         if (res.status === 429 || res.status >= 500) {
-          if (attempt >= maxRetries) throw new SourceError(`HTTP ${res.status} from ${u.host}`, true);
+          if (attempt >= retries) throw new SourceError(`HTTP ${res.status} from ${u.host}`, true);
           const retryAfter = Number(res.headers.get("retry-after"));
           await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 120) * 1000 : 2 ** attempt * 1500);
           continue;
@@ -61,7 +62,7 @@ export function createHttpClient(opts: HttpClientOptions): HttpClient {
         return { text, contentType: res.headers.get("content-type") ?? "", status: res.status };
       } catch (err) {
         if (err instanceof SourceError) throw err;
-        if (attempt >= maxRetries) throw new SourceError(`Network error contacting ${u.host}: ${err instanceof Error ? err.message : String(err)}`, true);
+        if (attempt >= retries) throw new SourceError(`Network error contacting ${u.host}: ${err instanceof Error ? err.message : String(err)}`, true);
         await sleep(2 ** attempt * 1500);
       } finally {
         clearTimeout(timer);
@@ -78,8 +79,8 @@ export function createHttpClient(opts: HttpClientOptions): HttpClient {
   };
 
   return {
-    async getJson<T>(url: string, headers?: Record<string, string>) {
-      return parse<T>(url, await request(url, headers));
+    async getJson<T>(url: string, headers?: Record<string, string>, options?: { singleRequest?: boolean }) {
+      return parse<T>(url, await request(url, headers, options));
     },
     async postJson<T>(url: string, body: unknown, headers?: Record<string, string>) {
       return parse<T>(url, await request(url, { "Content-Type": "application/json", ...headers }, { method: "POST", body: JSON.stringify(body) }));

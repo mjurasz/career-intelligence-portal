@@ -51,7 +51,7 @@ export function boss(): Promise<PgBoss> {
   return g.__cipBoss;
 }
 
-export async function enqueue(name: QueueName, data: Record<string, unknown>, options: { singletonKey?: string; startAfter?: number } = {}) {
+export async function enqueue(name: QueueName, data: Record<string, unknown>, options: { singletonKey?: string; startAfter?: number; retryLimit?: number } = {}) {
   const b = await boss();
   return b.send(name, data, options);
 }
